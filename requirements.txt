@@ -7,6 +7,7 @@ torch-geometric==2.6.1
 # API
 fastapi==0.115.6
 uvicorn==0.34.0
+python-multipart==0.0.20
 
 # Data
 pandas==2.2.3

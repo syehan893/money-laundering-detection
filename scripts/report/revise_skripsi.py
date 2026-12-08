@@ -1,28 +1,3 @@
-"""
-scripts/revise_skripsi.py — Terapkan revisi faktual pada naskah skripsi
-=========================================================================
-Membaca `docs/skripsi/skripsi.docx`, menerapkan koreksi berdasarkan audit di
-`docs/docs md/PERBANDINGAN_SKRIPSI_VS_PROJECT.md`, lalu menyimpannya sebagai
-berkas baru. **Naskah asli tidak diubah.**
-
-Yang dikerjakan skrip ini (koreksi tingkat teks yang aman dan terverifikasi):
-
-  1. Menyamakan angka hasil antara BAB V.3/BAB VI dengan BAB IV/V.1.
-  2. Membetulkan rumus F1-Score yang salah ketik.
-  3. Mengoreksi skala dataset (jumlah entitas dan rentang waktu).
-  4. Mengganti "TypeScript" menjadi "JavaScript" -- ATAU sebaliknya bila
-     frontend Next.js yang berbasis TypeScript sudah dipakai.
-  5. Memperbarui klaim deteksi lima pola dengan angka hasil pengukuran.
-  6. Meluruskan deskripsi "Temporal Edge Attention".
-  7. Menambahkan sub-bab augmentasi data dan bagian keterbatasan penelitian.
-
-Setiap perubahan dicatat sehingga dapat ditelusuri satu per satu.
-
-Usage:
-    python scripts/revise_skripsi.py
-    python scripts/revise_skripsi.py --frontend nextjs   # klaim TypeScript dipertahankan
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -32,7 +7,6 @@ import sys
 from typing import Dict, List, Tuple
 
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -44,19 +18,16 @@ def _find_root(start: str) -> str:
 PROJECT_ROOT = _find_root(__file__)
 sys.path.insert(0, PROJECT_ROOT)
 
-from docx import Document  # noqa: E402
-from docx.shared import Pt  # noqa: E402
+from docx import Document
+from docx.shared import Pt
 
 SOURCE = os.path.join(PROJECT_ROOT, "docs", "skripsi", "skripsi.docx")
 OUTPUT = os.path.join(PROJECT_ROOT, "docs", "skripsi", "skripsi_revisi.docx")
 REPORT = os.path.join(PROJECT_ROOT, "docs", "skripsi", "laporan_revisi.json")
 
 
-# ─── Penggantian teks ─────────────────────────────────────────────────────────
 def build_replacements(frontend: str) -> List[Tuple[str, str, str]]:
-    """Daftar (teks_lama, teks_baru, alasan). Dicocokkan per paragraf."""
     items: List[Tuple[str, str, str]] = [
-        # 1. Skala dataset
         (
             "Dataset ini mencakup 1 juta transaksi yang melibatkan lebih dari 5.000 entitas berbeda selama periode 2022 hingga 2024.",
             "Dataset ini mencakup 1.012.780 transaksi yang melibatkan 319.187 akun berbeda "
@@ -64,7 +35,6 @@ def build_replacements(frontend: str) -> List[Tuple[str, str, str]]:
             "dataset yang dipakai berjumlah 1.196.340 transaksi.",
             "Jumlah entitas sebenarnya 319.857 (bukan 5.000) dan rentang waktunya lima minggu (bukan 2022-2024).",
         ),
-        # 2. Angka hasil di BAB V.3
         (
             "Nilai F1-Score sebesar 0,9990 pada data uji menunjukkan keseimbangan yang baik antara precision dan recall. Nilai precision sebesar 0,9991, Ini sangat penting dalam konteks operasional untuk meminimalkan investigasi yang tidak perlu.",
             "Nilai F1-Score sebesar 0,9738 pada data uji menunjukkan keseimbangan yang baik antara "
@@ -85,20 +55,17 @@ def build_replacements(frontend: str) -> List[Tuple[str, str, str]]:
             "420.866 transaksi normal hanya 530 yang salah ditandai.",
             "Menyamakan angka recall dan menyebut jumlah kasus secara eksplisit.",
         ),
-        # 3. Rumus F1
         (
             "F1-Score = 2 x 0,9973 x  0,99880,9973  +  0,9958=0,9966",
             "F1-Score = (2 x 0,9973 x 0,9958) / (0,9973 + 0,9958) = 1,98617 / 1,9931 = 0,9966",
             "Rumus semula memakai 0,9988 pada pembilang tetapi 0,9958 pada penyebut.",
         ),
-        # 4. Focal loss alpha
         (
             "Penggunaan Focal Loss dengan parameter α=0,9 dan γ=2,0 terbukti efektif dalam menangani ketidakseimbangan kelas.",
             "Penggunaan Focal Loss dengan parameter α=0,92 dan γ=2,0 terbukti efektif dalam menangani "
             "ketidakseimbangan kelas.",
             "Nilai alpha pada backend/config.py adalah 0,92.",
         ),
-        # 5. Temporal edge attention -- BAB III
         (
             "Model ini menggunakan mekanisme temporal edge attention yang memperhitungkan nominal dan selisih waktu transaksi untuk menentukan bobot atensi antar node.",
             "Model ini memanfaatkan bobot temporal sebagai fitur edge, yaitu rasio antara nominal "
@@ -108,7 +75,6 @@ def build_replacements(frontend: str) -> List[Tuple[str, str, str]]:
             "lapisan Graph Attention Network melalui parameter terlatih.",
             "Pada implementasi, rasio nominal/waktu adalah fitur masukan edge; koefisien atensi dihitung GATConv dari parameter terlatih.",
         ),
-        # 6. Kesimpulan -- lima pola
         (
             "Model ini mampu mendeteksi lima pola pencucian uang, yaitu Fan-Out, Fan-In, Scatter-Gather (Smurfing), Gather-Scatter (Mixer), dan Simple Cycle (Round-Tripping), melalui mekanisme Temporal Edge Attention yang memberikan bobot lebih besar pada transaksi bernominal tinggi dalam interval waktu singkat.",
             "Model ini mampu mendeteksi kelima pola pencucian uang yang menjadi fokus penelitian, "
@@ -118,7 +84,6 @@ def build_replacements(frontend: str) -> List[Tuple[str, str, str]]:
             "subgraf, fitur penutupan siklus pada jendela waktu, serta fitur perilaku temporal akun.",
             "Angka diperoleh dari pengukuran per tipologi pada data uji model versi 3.",
         ),
-        # 7. Kesimpulan -- metrik
         (
             "Hasil evaluasi pada dataset 1 juta transaksi menunjukkan performa yang baik, dengan accuracy 99,91%, Precision kelas Laundering sebesar 0,9991, Recall 0, 99888, dan F1-Score 0, 9990.",
             "Hasil evaluasi pada dataset 1.196.340 transaksi menunjukkan performa yang baik, dengan "
@@ -126,7 +91,6 @@ def build_replacements(frontend: str) -> List[Tuple[str, str, str]]:
             "F1-Score 0,9738.",
             "Menyamakan angka dengan bab hasil dan mengoreksi jumlah transaksi.",
         ),
-        # 8. Analisis pola -- Mixer
         (
             "Pola Scatter-Gather (Smurfing) dan Gather-Scatter (Mixer) terdeteksi melalui pola topologi graf yang lebih kompleks, di mana mekanisme atensi GAT berhasil mengidentifikasi node-node perantara yang bertindak sebagai money mule.",
             "Pola Scatter-Gather (Smurfing) dan Gather-Scatter (Mixer) terdeteksi melalui pola topologi "
@@ -150,7 +114,7 @@ def build_replacements(frontend: str) -> List[Tuple[str, str, str]]:
              "web dashboard berbasis React dan JavaScript yang memungkinkan pemantauan transaksi secara interaktif",
              "Frontend Vite menggunakan berkas .jsx, bukan TypeScript."),
         ]
-    else:  # nextjs
+    else:
         items += [
             ("framework react dan Bahasa pemograman typescript",
              "framework Next.js (React) dan bahasa pemrograman TypeScript",
@@ -166,7 +130,6 @@ def build_replacements(frontend: str) -> List[Tuple[str, str, str]]:
     return items
 
 
-# ─── Paragraf tambahan ────────────────────────────────────────────────────────
 AUGMENTATION_SECTION = [
     ("heading", "4.1.1 Augmentasi Data"),
     ("body",
@@ -223,7 +186,6 @@ LIMITATION_SECTION = [
 
 
 def _add_paragraphs(document, after_index: int, blocks) -> int:
-    """Sisipkan paragraf setelah indeks tertentu. Kembalikan jumlah yang ditambahkan."""
     anchor = document.paragraphs[after_index]
     added = 0
     for kind, text in reversed(blocks):
@@ -254,14 +216,12 @@ def main() -> None:
     applied: List[Dict] = []
     not_found: List[str] = []
 
-    # ── Penggantian teks per paragraf ──
     for old, new, reason in replacements:
         needle = " ".join(old.split())
         hit = False
         for paragraph in document.paragraphs:
             haystack = " ".join(paragraph.text.split())
             if needle and needle in haystack:
-                # Tulis ulang seluruh paragraf pada run pertama agar format induk terjaga
                 replaced = haystack.replace(needle, " ".join(new.split()))
                 for run in paragraph.runs[1:]:
                     run.text = ""
@@ -275,7 +235,6 @@ def main() -> None:
         if not hit:
             not_found.append(old[:110])
 
-    # ── Sisipkan sub-bab augmentasi setelah paragraf Data Collection BAB IV ──
     for i, paragraph in enumerate(document.paragraphs):
         text = " ".join(paragraph.text.split())
         if text.startswith("Data berjumlah 1.222.901 di bagi menjadi 3 bagian"):
@@ -286,7 +245,6 @@ def main() -> None:
     else:
         not_found.append("Titik sisip sub-bab augmentasi")
 
-    # ── Sisipkan bagian keterbatasan sebelum BAB VI ──
     for i, paragraph in enumerate(document.paragraphs):
         text = " ".join(paragraph.text.split())
         if text.startswith("Rumus atensi yang digunakan"):
@@ -305,7 +263,6 @@ def main() -> None:
                    "jumlah_diterapkan": len(applied), "diterapkan": applied,
                    "tidak_ditemukan": not_found}, f, indent=2, ensure_ascii=False)
 
-    # Konsol Windows memakai cp1252; paksa UTF-8 agar karakter seperti alfa tidak menggagalkan cetakan
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except (AttributeError, ValueError):

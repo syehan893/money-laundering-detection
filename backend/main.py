@@ -1,27 +1,3 @@
-"""
-main.py — FastAPI Backend for AML Detection (MongoDB)
-======================================================
-REST API that reads data from MongoDB and serves predictions,
-account history, and summary endpoints.
-
-MongoDB collections (populated by train.py):
-    - transactions:      152K+ docs with predictions
-    - accounts:          52K+ account profiles with risk scores
-    - training_metrics:  Training results snapshot
-
-Endpoints:
-    POST /api/predict                 - Predict laundering risk (+ save to MongoDB)
-    GET  /api/metrics                 - Model performance metrics
-    GET  /api/graph-stats             - Graph statistics
-    GET  /api/health                  - Health check
-    GET  /api/accounts/{account_id}   - Account history + graph data
-    GET  /api/accounts                - List accounts by risk category
-    GET  /api/summary                 - Training data summary
-
-Usage:
-    python -m backend.main
-"""
-
 import math
 import os
 import sys
@@ -35,7 +11,6 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-# Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from backend.database import connect_async_db, close_async_db, get_async_db
@@ -43,7 +18,6 @@ from backend.ml.legacy.model import EdgeGATModel, get_risk_category
 from backend.config import MODEL_PATH, ENCODERS_PATH, DATA_PATH
 
 
-# ─── App ──────────────────────────────────────────────────────────────────────
 app = FastAPI(
     title="AML Detection API",
     description="Anti-Money Laundering Detection using Graph Attention Networks",
@@ -59,7 +33,6 @@ app.add_middleware(
 )
 
 
-# ─── Pydantic Schemas ─────────────────────────────────────────────────────────
 class TransactionInput(BaseModel):
     Time: str = Field(..., example="10:35:19")
     Date: str = Field(..., example="2022-10-07")
@@ -92,7 +65,6 @@ class PredictResponse(BaseModel):
     summary: Dict
 
 
-# ─── Global State (model only — data is in MongoDB) ──────────────────────────
 class AppState:
     model: Optional[EdgeGATModel] = None
     artifacts: Optional[Dict] = None
@@ -103,21 +75,16 @@ class AppState:
 state = AppState()
 
 
-# ─── Startup ──────────────────────────────────────────────────────────────────
 @app.on_event("startup")
 async def startup():
-    """Load model + connect to MongoDB."""
     print("\n🔄 Starting AML Detection API (MongoDB) ...")
 
-    # Device
     state.device = torch.device("cpu")
 
-    # Encoders (for /predict)
     if os.path.exists(ENCODERS_PATH):
         state.artifacts = joblib.load(ENCODERS_PATH)
         print(f"  ✓ Encoders loaded")
 
-    # Model (for /predict)
     if os.path.exists(MODEL_PATH):
         state.model = EdgeGATModel(
             node_feat_dim=7, edge_feat_dim=8,
@@ -130,12 +97,10 @@ async def startup():
         state.model.eval()
         print(f"  ✓ Model loaded")
 
-    # Graph data (for /graph-stats only)
     if os.path.exists(DATA_PATH):
         state.graph_data = torch.load(DATA_PATH, map_location=state.device, weights_only=False)
         print(f"  ✓ Graph: {state.graph_data.num_nodes:,} nodes, {state.graph_data.edge_index.shape[1]:,} edges")
 
-    # MongoDB
     await connect_async_db()
 
     print("✅ Server ready!\n")
@@ -146,9 +111,7 @@ async def shutdown():
     await close_async_db()
 
 
-# ─── Helpers ──────────────────────────────────────────────────────────────────
 def sanitize_nan(obj):
-    """Recursively replace NaN / Inf with None so JSON serialisation works."""
     if isinstance(obj, float) and (math.isnan(obj) or math.isinf(obj)):
         return None
     if isinstance(obj, dict):
@@ -159,18 +122,15 @@ def sanitize_nan(obj):
 
 
 def _clean_doc(doc):
-    """Remove MongoDB _id field from a document for JSON response."""
     if doc and "_id" in doc:
         del doc["_id"]
     return doc
 
 
 def _clean_docs(docs):
-    """Remove _id from list of documents."""
     return [_clean_doc(d) for d in docs]
 
 
-# ─── Inference Helpers ─────────────────────────────────────────────────────────
 def safe_label_transform(encoder, value: str):
     try:
         return int(encoder.transform([value])[0])
@@ -229,10 +189,6 @@ def run_inference(transactions: List[TransactionInput]):
     return new_preds
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-#  ENDPOINTS
-# ═══════════════════════════════════════════════════════════════════════════════
-
 @app.get("/api/health")
 async def health_check():
     db = get_async_db()
@@ -255,10 +211,8 @@ async def health_check():
     }
 
 
-# ─── Predict ──────────────────────────────────────────────────────────────────
 @app.post("/api/predict", response_model=PredictResponse)
 async def predict(request: PredictRequest):
-    """Predict money laundering risk for transactions + save to MongoDB."""
     if not request.transactions:
         raise HTTPException(400, "No transactions provided")
 
@@ -288,7 +242,6 @@ async def predict(request: PredictRequest):
         "average_risk": round(float(np.mean([r.probability for r in results])), 4),
     }
 
-    # Save predictions to MongoDB
     db = get_async_db()
     if db is not None:
         pred_docs = []
@@ -317,15 +270,12 @@ async def predict(request: PredictRequest):
     return PredictResponse(predictions=results, summary=summary)
 
 
-# ─── Metrics ──────────────────────────────────────────────────────────────────
 @app.get("/api/metrics")
 async def get_metrics():
-    """Return training metrics and model performance from MongoDB."""
     db = get_async_db()
     if db is None:
         raise HTTPException(503, "Database not connected")
 
-    # Get latest training metrics
     doc = await db.training_metrics.find_one(
         {}, sort=[("created_at", -1)]
     )
@@ -357,7 +307,6 @@ async def get_metrics():
     }
 
 
-# ─── Graph Stats ──────────────────────────────────────────────────────────────
 @app.get("/api/graph-stats")
 async def get_graph_stats():
     if state.graph_data is None:
@@ -380,24 +329,17 @@ async def get_graph_stats():
     }
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-#  ACCOUNT & SUMMARY ENDPOINTS (MongoDB)
-# ═══════════════════════════════════════════════════════════════════════════════
-
 @app.get("/api/accounts/{account_id}")
 async def get_account(account_id: str):
-    """Account profile + transaction history + graph neighbor data."""
     db = get_async_db()
     if db is None:
         raise HTTPException(503, "Database not connected")
 
-    # Get account
     account = await db.accounts.find_one({"account_id": account_id})
     if not account:
         raise HTTPException(404, f"Account {account_id} not found")
     account = _clean_doc(account)
 
-    # Get transactions (sent + received)
     sent_cursor = db.transactions.find(
         {"sender_account": account_id}
     ).sort("datetime", -1).limit(250)
@@ -413,7 +355,6 @@ async def get_account(account_id: str):
 
     all_tx = sorted(sent_list + recv_list, key=lambda t: t.get("datetime", ""), reverse=True)
 
-    # Build graph data for frontend
     neighbor_ids = set()
     graph_edges = []
     for tx in all_tx[:200]:
@@ -429,7 +370,6 @@ async def get_account(account_id: str):
             "datetime": tx.get("datetime", ""),
         })
 
-    # Fetch neighbor account info from MongoDB
     graph_nodes = []
     if neighbor_ids:
         neighbor_cursor = db.accounts.find(
@@ -478,12 +418,10 @@ async def list_accounts(
     limit: int = Query(20, ge=1, le=100),
     search: Optional[str] = Query(None, description="Search account ID"),
 ):
-    """List accounts with optional risk category filter and pagination."""
     db = get_async_db()
     if db is None:
         raise HTTPException(503, "Database not connected")
 
-    # Build query filter
     query = {}
     if category:
         if category not in ("Low", "Moderate", "High", "Critical"):
@@ -492,23 +430,19 @@ async def list_accounts(
     if search:
         query["account_id"] = {"$regex": search, "$options": "i"}
 
-    # Category counts (before pagination)
     cat_counts = {}
     for cat in ["Low", "Moderate", "High", "Critical"]:
         cat_counts[cat] = await db.accounts.count_documents({"risk_category": cat})
 
-    # Sort
     allowed_sorts = ["risk_score", "total_sent", "total_received",
                      "tx_count_sent", "avg_risk_score", "unique_partners"]
     if sort_by not in allowed_sorts:
         sort_by = "risk_score"
     sort_dir = -1 if order == "desc" else 1
 
-    # Total count for pagination
     total = await db.accounts.count_documents(query)
     total_pages = math.ceil(total / limit) if total > 0 else 1
 
-    # Fetch page
     skip = (page - 1) * limit
     cursor = db.accounts.find(query).sort(sort_by, sort_dir).skip(skip).limit(limit)
     accounts = _clean_docs(await cursor.to_list(limit))
@@ -527,36 +461,29 @@ async def list_accounts(
 
 @app.get("/api/summary")
 async def get_summary():
-    """Comprehensive summary of training data and model results."""
     db = get_async_db()
     if db is None:
         raise HTTPException(503, "Database not connected")
 
-    # Total counts
     total_accounts = await db.accounts.estimated_document_count()
     total_transactions = await db.transactions.estimated_document_count()
 
-    # Class distribution
     normal_count = await db.transactions.count_documents({"is_laundering": 0})
     launder_count = await db.transactions.count_documents({"is_laundering": 1})
 
-    # Account risk distribution
     acc_risk = {}
     for cat in ["Low", "Moderate", "High", "Critical"]:
         acc_risk[cat] = await db.accounts.count_documents({"risk_category": cat})
 
-    # Transaction risk distribution
     tx_risk = {}
     for cat in ["Low", "Moderate", "High", "Critical"]:
         tx_risk[cat] = await db.transactions.count_documents({"prediction_risk_category": cat})
 
-    # Top 20 flagged accounts
     flagged_cursor = db.accounts.find(
         {"risk_category": {"$in": ["High", "Critical"]}}
     ).sort("risk_score", -1).limit(20)
     top_flagged = _clean_docs(await flagged_cursor.to_list(20))
 
-    # Currency stats (aggregation)
     curr_pipeline = [
         {"$group": {
             "_id": "$payment_currency",
@@ -573,7 +500,6 @@ async def get_summary():
         for r in curr_agg
     ]
 
-    # Location stats
     loc_pipeline = [
         {"$group": {"_id": "$sender_bank_location", "count": {"$sum": 1}}},
         {"$sort": {"count": -1}},
@@ -584,7 +510,6 @@ async def get_summary():
         {"location": r["_id"], "count": r["count"]} for r in loc_agg
     ]
 
-    # Payment type stats
     ptype_pipeline = [
         {"$group": {
             "_id": "$payment_type",
@@ -600,7 +525,6 @@ async def get_summary():
         for r in ptype_agg
     ]
 
-    # Model metrics (latest from training_metrics collection)
     model_metrics = None
     metrics_doc = await db.training_metrics.find_one({}, sort=[("created_at", -1)])
     if metrics_doc:
@@ -632,7 +556,6 @@ async def get_summary():
     }
 
 
-# ─── Helpers ──────────────────────────────────────────────────────────────────
 def _tx_to_dict(doc, direction: str) -> Dict:
     return {
         "sender_account": str(doc.get("sender_account", "")),
@@ -651,7 +574,6 @@ def _tx_to_dict(doc, direction: str) -> Dict:
     }
 
 
-# ─── Run Server ───────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     import uvicorn
     print("╔══════════════════════════════════════════════════════════╗")

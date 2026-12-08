@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""
-Generate a formal academic seminar presentation for "Seminar Hasil"
-Tema: Deteksi Pencucian Uang dengan Graph Neural Network (GNN)
-"""
-
 from pptx import Presentation
 from pptx.util import Inches, Pt, Emu
 from pptx.dml.color import RGBColor
@@ -17,7 +12,6 @@ prs.slide_width = Inches(13.333)
 prs.slide_height = Inches(7.5)
 
 def add_footer(slide, text="Universitas Indraprasta PGRI | Fakultas Teknik dan Ilmu Komputer | Teknik Informatika"):
-    """Add formal footer to slide"""
     footer = slide.shapes.add_textbox(Inches(0.5), Inches(7.0), Inches(12.333), Inches(0.3))
     tf = footer.text_frame
     p = tf.paragraphs[0]
@@ -27,7 +21,6 @@ def add_footer(slide, text="Universitas Indraprasta PGRI | Fakultas Teknik dan I
     p.alignment = PP_ALIGN.CENTER
 
 def add_slide_number(slide, num, total):
-    """Add slide number"""
     box = slide.shapes.add_textbox(Inches(12.0), Inches(7.0), Inches(0.8), Inches(0.3))
     tf = box.text_frame
     p = tf.paragraphs[0]
@@ -36,19 +29,14 @@ def add_slide_number(slide, num, total):
     p.font.color.rgb = RGBColor(0x88, 0x88, 0x88)
     p.alignment = PP_ALIGN.RIGHT
 
-# =============================
-# SLIDE 1: TITLE SLIDE
-# =============================
-slide_layout = prs.slide_layouts[6]  # blank
+slide_layout = prs.slide_layouts[6]
 slide = prs.slides.add_slide(slide_layout)
 
-# Background
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
 bg.fill.fore_color.rgb = RGBColor(0x0F, 0x17, 0x2A)
 bg.line.fill.background()
 
-# University header
 univ_box = slide.shapes.add_textbox(Inches(0.5), Inches(1.2), Inches(12.333), Inches(0.5))
 tf = univ_box.text_frame
 p = tf.paragraphs[0]
@@ -65,13 +53,11 @@ p.font.size = Pt(14)
 p.font.color.rgb = RGBColor(0x64, 0x70, 0x8B)
 p.alignment = PP_ALIGN.CENTER
 
-# Accent line
 line = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(4.5), Inches(2.3), Inches(4.333), Inches(0.03))
 line.fill.solid()
 line.fill.fore_color.rgb = RGBColor(0x3B, 0x82, 0xF6)
 line.line.fill.background()
 
-# Main title
 title_box = slide.shapes.add_textbox(Inches(0.5), Inches(2.6), Inches(12.333), Inches(1.2))
 tf = title_box.text_frame
 tf.word_wrap = True
@@ -89,7 +75,6 @@ p2.font.bold = True
 p2.font.color.rgb = RGBColor(0x3B, 0x82, 0xF6)
 p2.alignment = PP_ALIGN.CENTER
 
-# Subtitle
 sub_box = slide.shapes.add_textbox(Inches(0.5), Inches(4.2), Inches(12.333), Inches(0.5))
 tf = sub_box.text_frame
 p = tf.paragraphs[0]
@@ -98,7 +83,6 @@ p.font.size = Pt(18)
 p.font.color.rgb = RGBColor(0x94, 0xA3, 0xB8)
 p.alignment = PP_ALIGN.CENTER
 
-# Author
 author_box = slide.shapes.add_textbox(Inches(0.5), Inches(5.3), Inches(12.333), Inches(0.6))
 tf = author_box.text_frame
 p = tf.paragraphs[0]
@@ -114,21 +98,16 @@ p2.font.size = Pt(16)
 p2.font.color.rgb = RGBColor(0x94, 0xA3, 0xB8)
 p2.alignment = PP_ALIGN.CENTER
 
-# Footer
 add_footer(slide, "Seminar Hasil Riset | 2026")
 
 print("Slide 1: Title created")
 
-# =============================
-# SLIDE 2: AGENDA
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
 bg.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
 bg.line.fill.background()
 
-# Header bar
 header = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, Inches(0.8))
 header.fill.solid()
 header.fill.fore_color.rgb = RGBColor(0x1E, 0x29, 0x3B)
@@ -155,7 +134,6 @@ y_start = Inches(1.3)
 for i, (num, title, desc) in enumerate(agenda_items):
     y = y_start + i * Inches(0.95)
     
-    # Number circle
     circle = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(0.8), y, Inches(0.5), Inches(0.5))
     circle.fill.solid()
     circle.fill.fore_color.rgb = RGBColor(0x3B, 0x82, 0xF6)
@@ -170,7 +148,6 @@ for i, (num, title, desc) in enumerate(agenda_items):
     p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
     p.alignment = PP_ALIGN.CENTER
     
-    # Title
     title_box = slide.shapes.add_textbox(Inches(1.5), y, Inches(10), Inches(0.35))
     tf = title_box.text_frame
     p = tf.paragraphs[0]
@@ -179,7 +156,6 @@ for i, (num, title, desc) in enumerate(agenda_items):
     p.font.bold = True
     p.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
     
-    # Description
     desc_box = slide.shapes.add_textbox(Inches(1.5), y + Inches(0.35), Inches(10), Inches(0.3))
     tf = desc_box.text_frame
     p = tf.paragraphs[0]
@@ -192,9 +168,6 @@ add_slide_number(slide, 2, 20)
 
 print("Slide 2: Agenda created")
 
-# =============================
-# SLIDE 3: LATAR BELAKANG
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -255,9 +228,6 @@ add_slide_number(slide, 3, 20)
 
 print("Slide 3: Background created")
 
-# =============================
-# SLIDE 4: RUMUSAN MASALAH
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -286,14 +256,12 @@ problems = [
 
 y_pos = Inches(1.4)
 for i, (code, text) in enumerate(problems):
-    # Box
     box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.7), y_pos, Inches(12), Inches(1.0))
     box.fill.solid()
     box.fill.fore_color.rgb = RGBColor(0xF8, 0xFA, 0xFC)
     box.line.color.rgb = RGBColor(0x3B, 0x82, 0xF6)
     box.line.width = Pt(2)
     
-    # Code
     code_box = slide.shapes.add_textbox(Inches(0.9), y_pos + Inches(0.1), Inches(1.0), Inches(0.3))
     tf = code_box.text_frame
     p = tf.paragraphs[0]
@@ -302,7 +270,6 @@ for i, (code, text) in enumerate(problems):
     p.font.bold = True
     p.font.color.rgb = RGBColor(0x3B, 0x82, 0xF6)
     
-    # Text
     text_box = slide.shapes.add_textbox(Inches(1.9), y_pos + Inches(0.1), Inches(10.5), Inches(0.8))
     tf = text_box.text_frame
     tf.word_wrap = True
@@ -318,9 +285,6 @@ add_slide_number(slide, 4, 20)
 
 print("Slide 4: Research Questions created")
 
-# =============================
-# SLIDE 5: TUJUAN PENELITIAN
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -349,7 +313,6 @@ objectives = [
 
 y_pos = Inches(1.4)
 for num, text in objectives:
-    # Number circle
     circle = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(1.0), y_pos, Inches(0.6), Inches(0.6))
     circle.fill.solid()
     circle.fill.fore_color.rgb = RGBColor(0x3B, 0x82, 0xF6)
@@ -364,7 +327,6 @@ for num, text in objectives:
     p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
     p.alignment = PP_ALIGN.CENTER
     
-    # Text
     text_box = slide.shapes.add_textbox(Inches(1.8), y_pos, Inches(10.5), Inches(0.8))
     tf = text_box.text_frame
     tf.word_wrap = True
@@ -380,9 +342,6 @@ add_slide_number(slide, 5, 20)
 
 print("Slide 5: Objectives created")
 
-# =============================
-# SLIDE 6: TINJAUAN PUSTAKA
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -402,7 +361,6 @@ p.font.size = Pt(28)
 p.font.bold = True
 p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
 
-# Left column: GNN & Attention
 left_title = slide.shapes.add_textbox(Inches(0.7), Inches(1.2), Inches(5.8), Inches(0.4))
 tf = left_title.text_frame
 p = tf.paragraphs[0]
@@ -429,7 +387,6 @@ for ref in refs_left:
     p.space_after = Pt(6)
     y_pos += Inches(0.28)
 
-# Right column: AML Detection
 right_title = slide.shapes.add_textbox(Inches(6.9), Inches(1.2), Inches(5.8), Inches(0.4))
 tf = right_title.text_frame
 p = tf.paragraphs[0]
@@ -456,7 +413,6 @@ for ref in refs_right:
     p.space_after = Pt(6)
     y_pos += Inches(0.28)
 
-# Bottom: Research gap
 line = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.7), Inches(3.5), Inches(12), Inches(0.02))
 line.fill.solid()
 line.fill.fore_color.rgb = RGBColor(0xE2, 0xE8, 0xF0)
@@ -486,9 +442,6 @@ add_slide_number(slide, 6, 20)
 
 print("Slide 6: Literature Review created")
 
-# =============================
-# SLIDE 7: KERANGKA KONSEPTUAL
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -508,7 +461,6 @@ p.font.size = Pt(28)
 p.font.bold = True
 p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
 
-# Flow diagram
 stages = [
     ("Input Layer", "Dataset\nSAML-D\n1 juta+ transaksi", RGBColor(0x3B, 0x82, 0xF6)),
     ("Preprocessing", "Feature Engineering\nGraph Construction\nTemporal Split", RGBColor(0x10, 0xB9, 0x81)),
@@ -557,7 +509,6 @@ for i, (label, content, color) in enumerate(stages):
         arrow.fill.fore_color.rgb = RGBColor(0x94, 0xA3, 0xB8)
         arrow.line.fill.background()
 
-# Analogy below
 analogy = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.7), Inches(4.2), Inches(12), Inches(1.8))
 analogy.fill.solid()
 analogy.fill.fore_color.rgb = RGBColor(0xF8, 0xFA, 0xFC)
@@ -597,9 +548,6 @@ add_slide_number(slide, 7, 20)
 
 print("Slide 7: Conceptual Framework created")
 
-# =============================
-# SLIDE 8: DATASET
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -619,7 +567,6 @@ p.font.size = Pt(28)
 p.font.bold = True
 p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
 
-# Dataset stats box
 stats_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.7), Inches(1.2), Inches(5.8), Inches(3.0))
 stats_box.fill.solid()
 stats_box.fill.fore_color.rgb = RGBColor(0xF8, 0xFA, 0xFC)
@@ -660,7 +607,6 @@ for i, line in enumerate(lines):
     p.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
     p.space_after = Pt(3)
 
-# Class distribution pie-like representation
 chart_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(6.7), Inches(1.2), Inches(5.8), Inches(3.0))
 chart_box.fill.solid()
 chart_box.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -675,8 +621,6 @@ p.font.size = Pt(16)
 p.font.bold = True
 p.font.color.rgb = RGBColor(0xEF, 0x44, 0x44)
 
-# Visual bars
-# Normal bar
 normal_bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(7.0), Inches(1.9), Inches(4.5), Inches(0.4))
 normal_bar.fill.solid()
 normal_bar.fill.fore_color.rgb = RGBColor(0x10, 0xB9, 0x81)
@@ -690,7 +634,6 @@ p.font.size = Pt(12)
 p.font.color.rgb = RGBColor(0x10, 0xB9, 0x81)
 p.alignment = PP_ALIGN.CENTER
 
-# Fraud bar (very small)
 fraud_bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(7.0), Inches(2.7), Inches(0.45), Inches(0.4))
 fraud_bar.fill.solid()
 fraud_bar.fill.fore_color.rgb = RGBColor(0xEF, 0x44, 0x44)
@@ -704,7 +647,6 @@ p.font.size = Pt(12)
 p.font.color.rgb = RGBColor(0xEF, 0x44, 0x44)
 p.alignment = PP_ALIGN.CENTER
 
-# Note
 note = slide.shapes.add_textbox(Inches(6.9), Inches(3.6), Inches(5.4), Inches(0.5))
 tf = note.text_frame
 tf.word_wrap = True
@@ -714,7 +656,6 @@ p.font.size = Pt(11)
 p.font.italic = True
 p.font.color.rgb = RGBColor(0xF5, 0x9E, 0x0B)
 
-# Temporal split info
 split_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.7), Inches(4.4), Inches(12), Inches(2.0))
 split_box.fill.solid()
 split_box.fill.fore_color.rgb = RGBColor(0xF8, 0xFA, 0xFC)
@@ -753,9 +694,6 @@ add_slide_number(slide, 8, 20)
 
 print("Slide 8: Dataset created")
 
-# =============================
-# SLIDE 9: GRAPH CONSTRUCTION
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -775,7 +713,6 @@ p.font.size = Pt(28)
 p.font.bold = True
 p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
 
-# Left: Node features
 node_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.7), Inches(1.2), Inches(5.8), Inches(2.8))
 node_box.fill.solid()
 node_box.fill.fore_color.rgb = RGBColor(0xF8, 0xFA, 0xFC)
@@ -814,7 +751,6 @@ for i, line in enumerate(lines):
     p.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
     p.space_after = Pt(3)
 
-# Right: Edge features
 edge_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(6.7), Inches(1.2), Inches(5.8), Inches(2.8))
 edge_box.fill.solid()
 edge_box.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -852,7 +788,6 @@ for i, line in enumerate(lines):
     p.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
     p.space_after = Pt(3)
 
-# Bottom: Formula
 formula_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.7), Inches(4.2), Inches(12), Inches(1.8))
 formula_box.fill.solid()
 formula_box.fill.fore_color.rgb = RGBColor(0xF8, 0xFA, 0xFC)
@@ -897,9 +832,6 @@ add_slide_number(slide, 9, 20)
 
 print("Slide 9: Graph Construction created")
 
-# =============================
-# SLIDE 10: ARSITEKTUR GAT
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -919,7 +851,6 @@ p.font.size = Pt(28)
 p.font.bold = True
 p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
 
-# Architecture blocks
 blocks = [
     ("Input", "Node Features\n(7-D)\nEdge Features\n(8-D)", RGBColor(0x3B, 0x82, 0xF6)),
     ("GAT Layer 1", "GATConv\nin=7, out=256\nheads=4, dropout=0.3\nBatchNorm + ELU", RGBColor(0x10, 0xB9, 0x81)),
@@ -969,7 +900,6 @@ for i, (label, content, color) in enumerate(blocks):
         arrow.fill.fore_color.rgb = RGBColor(0x94, 0xA3, 0xB8)
         arrow.line.fill.background()
 
-# Detail box below
 info_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.6), Inches(4.0), Inches(12.133), Inches(2.2))
 info_box.fill.solid()
 info_box.fill.fore_color.rgb = RGBColor(0xF8, 0xFA, 0xFC)
@@ -984,7 +914,6 @@ p.font.size = Pt(14)
 p.font.bold = True
 p.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
 
-# Two columns
 left_info = slide.shapes.add_textbox(Inches(0.8), Inches(4.45), Inches(5.8), Inches(1.6))
 tf = left_info.text_frame
 tf.word_wrap = True
@@ -1028,9 +957,6 @@ add_slide_number(slide, 10, 20)
 
 print("Slide 10: GAT Architecture created")
 
-# =============================
-# SLIDE 11: ATTENTION MECHANISM
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -1050,11 +976,9 @@ p.font.size = Pt(28)
 p.font.bold = True
 p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
 
-# Center node visualization
 center_x = Inches(6.5)
 center_y = Inches(2.2)
 
-# Central node (Akun 601)
 center = slide.shapes.add_shape(MSO_SHAPE.OVAL, center_x - Inches(0.4), center_y, Inches(0.8), Inches(0.8))
 center.fill.solid()
 center.fill.fore_color.rgb = RGBColor(0xEF, 0x44, 0x44)
@@ -1069,7 +993,6 @@ p.font.bold = True
 p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
 p.alignment = PP_ALIGN.CENTER
 
-# Neighbors
 neighbors = [
     (center_x - Inches(2.2), center_y - Inches(0.6), "501", "$15K", "30 min", "484", "0.4%", RGBColor(0x3B, 0x82, 0xF6)),
     (center_x - Inches(2.2), center_y + Inches(0.8), "502", "$25K", "25 min", "962", "0.9%", RGBColor(0x3B, 0x82, 0xF6)),
@@ -1092,7 +1015,6 @@ for nx, ny, label, amount, dt, e_val, alpha, color in neighbors:
     p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
     p.alignment = PP_ALIGN.CENTER
     
-    # Edge line
     if nx < center_x:
         line = slide.shapes.add_shape(MSO_SHAPE.LINE_INVERSE, nx + Inches(0.6), ny + Inches(0.3), Inches(1.3), Inches(0.3))
     else:
@@ -1100,7 +1022,6 @@ for nx, ny, label, amount, dt, e_val, alpha, color in neighbors:
     line.line.color.rgb = RGBColor(0x94, 0xA3, 0xB8)
     line.line.width = Pt(2)
     
-    # Label
     info = slide.shapes.add_textbox(nx - Inches(0.3), ny + Inches(0.65), Inches(1.5), Inches(0.6))
     tf = info.text_frame
     tf.word_wrap = True
@@ -1110,7 +1031,6 @@ for nx, ny, label, amount, dt, e_val, alpha, color in neighbors:
     p.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
     p.alignment = PP_ALIGN.CENTER
 
-# Self loop
 self_text = slide.shapes.add_textbox(center_x - Inches(0.5), center_y + Inches(0.9), Inches(1.0), Inches(0.5))
 tf = self_text.text_frame
 p = tf.paragraphs[0]
@@ -1120,7 +1040,6 @@ p.font.bold = True
 p.font.color.rgb = RGBColor(0xF5, 0x9E, 0x0B)
 p.alignment = PP_ALIGN.CENTER
 
-# Formula box
 formula_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.7), Inches(4.5), Inches(12), Inches(2.2))
 formula_box.fill.solid()
 formula_box.fill.fore_color.rgb = RGBColor(0xF8, 0xFA, 0xFC)
@@ -1191,9 +1110,6 @@ add_slide_number(slide, 11, 20)
 
 print("Slide 11: Attention Mechanism created")
 
-# =============================
-# SLIDE 12: HASIL EVALUASI
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -1213,7 +1129,6 @@ p.font.size = Pt(28)
 p.font.bold = True
 p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
 
-# Metrics boxes (4 KPI boxes)
 metrics = [
     ("Precision", "99.73%", "Dari 100 yang di-flag, 99 benar fraud", RGBColor(0x3B, 0x82, 0xF6)),
     ("Recall", "99.58%", "Dari semua fraud, 99.6% berhasil tertangkap", RGBColor(0x10, 0xB9, 0x81)),
@@ -1258,7 +1173,6 @@ for i, (label, value, desc, color) in enumerate(metrics):
     p.font.color.rgb = RGBColor(0x64, 0x70, 0x8B)
     p.alignment = PP_ALIGN.CENTER
 
-# Confusion Matrix
 matrix_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.7), Inches(3.1), Inches(6), Inches(3.0))
 matrix_box.fill.solid()
 matrix_box.fill.fore_color.rgb = RGBColor(0xF8, 0xFA, 0xFC)
@@ -1273,7 +1187,6 @@ p.font.size = Pt(14)
 p.font.bold = True
 p.font.color.rgb = RGBColor(0x3B, 0x82, 0xF6)
 
-# Matrix cells
 cells = [
     ("", "Pred: Normal", "Pred: Laundering"),
     ("Actual: Normal", "429,447\n(True Negative)", "187\n(False Positive)"),
@@ -1316,7 +1229,6 @@ for row, row_data in enumerate(cells):
         p.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
         p.alignment = PP_ALIGN.CENTER
 
-# Classification Report
 report_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(6.9), Inches(3.1), Inches(5.8), Inches(3.0))
 report_box.fill.solid()
 report_box.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -1359,9 +1271,6 @@ add_slide_number(slide, 12, 20)
 
 print("Slide 12: Results created")
 
-# =============================
-# SLIDE 13: POLA AML TERDETEKSI
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -1434,7 +1343,6 @@ for i, (title, subtitle, desc, color) in enumerate(patterns):
     p.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
     p.alignment = PP_ALIGN.CENTER
 
-# Bottom note
 note = slide.shapes.add_textbox(Inches(0.7), Inches(4.0), Inches(12), Inches(0.5))
 tf = note.text_frame
 p = tf.paragraphs[0]
@@ -1449,9 +1357,6 @@ add_slide_number(slide, 13, 20)
 
 print("Slide 13: AML Patterns created")
 
-# =============================
-# SLIDE 14: IMPLEMENTASI - DASHBOARD
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -1481,13 +1386,11 @@ features = [
 
 y_pos = Inches(1.3)
 for icon_title, desc, color in features:
-    # Icon box
     icon_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.7), y_pos, Inches(0.5), Inches(0.5))
     icon_box.fill.solid()
     icon_box.fill.fore_color.rgb = color
     icon_box.line.fill.background()
     
-    # Title
     title_b = slide.shapes.add_textbox(Inches(1.3), y_pos, Inches(3.5), Inches(0.35))
     tf = title_b.text_frame
     p = tf.paragraphs[0]
@@ -1496,7 +1399,6 @@ for icon_title, desc, color in features:
     p.font.bold = True
     p.font.color.rgb = color
     
-    # Description
     desc_b = slide.shapes.add_textbox(Inches(1.3), y_pos + Inches(0.3), Inches(11.2), Inches(0.4))
     tf = desc_b.text_frame
     tf.word_wrap = True
@@ -1507,7 +1409,6 @@ for icon_title, desc, color in features:
     
     y_pos += Inches(0.9)
 
-# Tech stack
 stack_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.7), Inches(5.5), Inches(12), Inches(1.2))
 stack_box.fill.solid()
 stack_box.fill.fore_color.rgb = RGBColor(0xF8, 0xFA, 0xFC)
@@ -1538,9 +1439,6 @@ add_slide_number(slide, 14, 20)
 
 print("Slide 14: Implementation created")
 
-# =============================
-# SLIDE 15: ALUR DATA KE KLASIFIKASI
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -1560,7 +1458,6 @@ p.font.size = Pt(28)
 p.font.bold = True
 p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
 
-# Horizontal flow
 flow_steps = [
     ("📄 CSV", "1M+\ntransaksi", RGBColor(0x3B, 0x82, 0xF6)),
     ("🧹 Clean", "Sort, Encode,\nScale", RGBColor(0x10, 0xB9, 0x81)),
@@ -1603,11 +1500,9 @@ for i, (icon, text, color) in enumerate(flow_steps):
         arrow.fill.fore_color.rgb = RGBColor(0x94, 0xA3, 0xB8)
         arrow.line.fill.background()
 
-# Risk categories bar
 bar_y = Inches(3.2)
 bar_h = Inches(0.5)
 
-# Low
 low = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.7), bar_y, Inches(3.45), bar_h)
 low.fill.solid()
 low.fill.fore_color.rgb = RGBColor(0x10, 0xB9, 0x81)
@@ -1621,7 +1516,6 @@ p.font.bold = True
 p.font.color.rgb = RGBColor(0x10, 0xB9, 0x81)
 p.alignment = PP_ALIGN.CENTER
 
-# Moderate
 mod = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.7) + Inches(3.45), bar_y, Inches(4.6), bar_h)
 mod.fill.solid()
 mod.fill.fore_color.rgb = RGBColor(0xF5, 0x9E, 0x0B)
@@ -1635,7 +1529,6 @@ p.font.bold = True
 p.font.color.rgb = RGBColor(0xF5, 0x9E, 0x0B)
 p.alignment = PP_ALIGN.CENTER
 
-# High
 high = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.7) + Inches(8.05), bar_y, Inches(2.3), bar_h)
 high.fill.solid()
 high.fill.fore_color.rgb = RGBColor(0xEF, 0x44, 0x44)
@@ -1649,7 +1542,6 @@ p.font.bold = True
 p.font.color.rgb = RGBColor(0xEF, 0x44, 0x44)
 p.alignment = PP_ALIGN.CENTER
 
-# Critical
 crit = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.7) + Inches(10.35), bar_y, Inches(1.15), bar_h)
 crit.fill.solid()
 crit.fill.fore_color.rgb = RGBColor(0x1E, 0x29, 0x3B)
@@ -1663,7 +1555,6 @@ p.font.bold = True
 p.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
 p.alignment = PP_ALIGN.CENTER
 
-# Probability scale
 scale = slide.shapes.add_textbox(Inches(0.7), bar_y - Inches(0.3), Inches(12), Inches(0.25))
 tf = scale.text_frame
 p = tf.paragraphs[0]
@@ -1672,7 +1563,6 @@ p.font.size = Pt(10)
 p.font.color.rgb = RGBColor(0x64, 0x70, 0x8B)
 p.alignment = PP_ALIGN.CENTER
 
-# Description below
 flow_desc = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.7), Inches(4.3), Inches(12), Inches(2.0))
 flow_desc.fill.solid()
 flow_desc.fill.fore_color.rgb = RGBColor(0xF8, 0xFA, 0xFC)
@@ -1714,9 +1604,6 @@ add_slide_number(slide, 15, 20)
 
 print("Slide 15: Data to Classification Flow created")
 
-# =============================
-# SLIDE 16: PERHITUNGAN MANUAL (Account 601)
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -1736,7 +1623,6 @@ p.font.size = Pt(24)
 p.font.bold = True
 p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
 
-# Step 1
 s1_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.7), Inches(1.1), Inches(3.8), Inches(2.2))
 s1_box.fill.solid()
 s1_box.fill.fore_color.rgb = RGBColor(0xF8, 0xFA, 0xFC)
@@ -1771,7 +1657,6 @@ for i, line in enumerate(lines):
     p.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
     p.space_after = Pt(2)
 
-# Step 2
 s2_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(4.7), Inches(1.1), Inches(3.8), Inches(2.2))
 s2_box.fill.solid()
 s2_box.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -1808,7 +1693,6 @@ for i, line in enumerate(lines):
     p.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
     p.space_after = Pt(2)
 
-# Step 3
 s3_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(8.7), Inches(1.1), Inches(3.8), Inches(2.2))
 s3_box.fill.solid()
 s3_box.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -1847,7 +1731,6 @@ for i, line in enumerate(lines):
     p.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
     p.space_after = Pt(2)
 
-# Result box
 result_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.7), Inches(3.5), Inches(12), Inches(1.4))
 result_box.fill.solid()
 result_box.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -1881,7 +1764,6 @@ for i, line in enumerate(lines):
     p.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
     p.space_after = Pt(4)
 
-# Bottom note
 note = slide.shapes.add_textbox(Inches(0.7), Inches(5.1), Inches(12), Inches(0.6))
 tf = note.text_frame
 tf.word_wrap = True
@@ -1896,9 +1778,6 @@ add_slide_number(slide, 16, 20)
 
 print("Slide 16: Manual Calculation created")
 
-# =============================
-# SLIDE 17: KESIMPULAN
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -1927,7 +1806,6 @@ conclusions = [
 
 y_pos = Inches(1.3)
 for num, title, desc, color in conclusions:
-    # Circle
     circle = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(0.8), y_pos, Inches(0.5), Inches(0.5))
     circle.fill.solid()
     circle.fill.fore_color.rgb = color
@@ -1942,7 +1820,6 @@ for num, title, desc, color in conclusions:
     p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
     p.alignment = PP_ALIGN.CENTER
     
-    # Title
     title_b = slide.shapes.add_textbox(Inches(1.4), y_pos, Inches(11), Inches(0.3))
     tf = title_b.text_frame
     p = tf.paragraphs[0]
@@ -1951,7 +1828,6 @@ for num, title, desc, color in conclusions:
     p.font.bold = True
     p.font.color.rgb = color
     
-    # Desc
     desc_b = slide.shapes.add_textbox(Inches(1.4), y_pos + Inches(0.3), Inches(11), Inches(0.6))
     tf = desc_b.text_frame
     tf.word_wrap = True
@@ -1967,9 +1843,6 @@ add_slide_number(slide, 17, 20)
 
 print("Slide 17: Conclusion created")
 
-# =============================
-# SLIDE 18: SARAN
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -2015,16 +1888,12 @@ add_slide_number(slide, 18, 20)
 
 print("Slide 18: Future Work created")
 
-# =============================
-# SLIDE 19: TERIMA KASIH
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
 bg.fill.fore_color.rgb = RGBColor(0x0F, 0x17, 0x2A)
 bg.line.fill.background()
 
-# Accent line
 line = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(4.5), Inches(2.8), Inches(4.333), Inches(0.03))
 line.fill.solid()
 line.fill.fore_color.rgb = RGBColor(0x3B, 0x82, 0xF6)
@@ -2073,9 +1942,6 @@ add_slide_number(slide, 19, 20)
 
 print("Slide 19: Thank You created")
 
-# =============================
-# SLIDE 20: DAFTAR PUSTAKA (Selected)
-# =============================
 slide = prs.slides.add_slide(slide_layout)
 bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
 bg.fill.solid()
@@ -2125,9 +1991,6 @@ add_slide_number(slide, 20, 20)
 
 print("Slide 20: References created")
 
-# =============================
-# SAVE
-# =============================
 output_path = r"D:\Python\money-laundering-detection\Seminar_Hasil_AML_Guard.pptx"
 prs.save(output_path)
 print(f"\n✅ PowerPoint Seminar Hasil saved to: {output_path}")

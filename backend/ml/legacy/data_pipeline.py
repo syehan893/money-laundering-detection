@@ -1,13 +1,3 @@
-"""
-data_pipeline.py — Data Preprocessing & Graph Construction
-==================================================================
-Loads the SAML-D CSV, engineers node/edge features, and builds a
-PyTorch Geometric Data object for edge-level AML classification.
-
-Usage:
-    python -m backend.ml.legacy.data_pipeline
-"""
-
 import os
 import sys
 import warnings
@@ -20,7 +10,6 @@ import torch
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 from torch_geometric.data import Data
 
-# Add project root to path for config import
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from backend.config import (
     CSV_PATH, DATA_DIR, TRAIN_SIZE, TEST_SIZE,
@@ -29,7 +18,6 @@ from backend.config import (
 
 warnings.filterwarnings("ignore")
 
-# ─── Constants ────────────────────────────────────────────────────────────────
 OUTPUT_DATA_PATH = resolve("processed_data.pt")
 ENCODERS_PATH = resolve("encoders.pkl")
 
@@ -44,24 +32,19 @@ CATEGORICAL_COLS = [
 LABEL_COL = "Is_laundering"
 
 
-# ─── 1. Load & Clean CSV ─────────────────────────────────────────────────────
 def load_and_clean_csv(path: str) -> pd.DataFrame:
-    """Load the CSV and parse Date+Time into a single datetime column."""
     print(f"[1/6] Loading CSV from {path} ...")
     df = pd.read_csv(path)
     print(f"      Raw shape: {df.shape}")
 
-    # Combine Date + Time → datetime
     df["Datetime"] = pd.to_datetime(
         df["Date"].astype(str) + " " + df["Time"].astype(str),
         format="%Y-%m-%d %H:%M:%S",
         errors="coerce",
     )
 
-    # Sort by datetime for temporal consistency
     df = df.sort_values("Datetime").reset_index(drop=True)
 
-    # Drop rows with missing critical fields
     critical_cols = ["Sender_account", "Receiver_account", "Amount", LABEL_COL]
     before = len(df)
     df = df.dropna(subset=critical_cols).reset_index(drop=True)
@@ -69,7 +52,6 @@ def load_and_clean_csv(path: str) -> pd.DataFrame:
     if dropped > 0:
         print(f"      Dropped {dropped} rows with missing critical fields.")
 
-    # Ensure types
     df["Sender_account"] = df["Sender_account"].astype(str)
     df["Receiver_account"] = df["Receiver_account"].astype(str)
     df["Amount"] = df["Amount"].astype(float)
@@ -80,11 +62,6 @@ def load_and_clean_csv(path: str) -> pd.DataFrame:
 
 
 def load_split_csvs() -> pd.DataFrame:
-    """
-    Load train.csv, val.csv, test.csv as pre-split files.
-    Concatenates them and marks each row with its split origin.
-    Returns a DataFrame with a '_split' column ('train'/'val'/'test').
-    """
     print("[1/6] Loading pre-split CSV files ...")
     print(f"      Train: {TRAIN_CSV_PATH}")
     print(f"      Val:   {VAL_CSV_PATH}")
@@ -99,14 +76,12 @@ def load_split_csvs() -> pd.DataFrame:
 
     df = pd.concat(dfs, ignore_index=True)
 
-    # Parse datetime (already sorted per file, concat preserves order)
     df["Datetime"] = pd.to_datetime(
         df["Date"].astype(str) + " " + df["Time"].astype(str),
         format="%Y-%m-%d %H:%M:%S",
         errors="coerce",
     )
 
-    # Drop rows with missing critical fields
     critical_cols = ["Sender_account", "Receiver_account", "Amount", LABEL_COL]
     before = len(df)
     df = df.dropna(subset=critical_cols).reset_index(drop=True)
@@ -123,11 +98,9 @@ def load_split_csvs() -> pd.DataFrame:
     return df
 
 
-# ─── 2. Encode Categorical Features ──────────────────────────────────────────
 def encode_categorical_features(
     df: pd.DataFrame,
 ) -> Tuple[pd.DataFrame, Dict[str, LabelEncoder]]:
-    """Label-encode categorical columns. Returns modified df + encoders dict."""
     print("[2/6] Encoding categorical features ...")
     encoders: Dict[str, LabelEncoder] = {}
 
@@ -137,7 +110,6 @@ def encode_categorical_features(
         encoders[col] = le
         print(f"      {col}: {len(le.classes_)} unique values")
 
-    # Also encode Laundering_type (metadata — not used as input feature)
     le_lt = LabelEncoder()
     df["Laundering_type_encoded"] = le_lt.fit_transform(
         df["Laundering_type"].astype(str).fillna("UNKNOWN")
@@ -147,12 +119,7 @@ def encode_categorical_features(
     return df, encoders
 
 
-# ─── 3. Compute Temporal Edge Weights ─────────────────────────────────────────
 def compute_temporal_weight(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Compute delta_t (in minutes) from the earliest transaction, then
-    edge weight: e_ij = Amount / (delta_t + 1).
-    """
     print("[3/6] Computing temporal edge weights ...")
     reference_time = df["Datetime"].min()
     df["delta_t_minutes"] = (df["Datetime"] - reference_time).dt.total_seconds() / 60.0
@@ -163,28 +130,14 @@ def compute_temporal_weight(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-# ─── 4. Build Node Features ──────────────────────────────────────────────────
 def build_node_features(
     df: pd.DataFrame, node_map: Dict[str, int], train_df: pd.DataFrame = None,
 ) -> torch.Tensor:
-    """
-    Aggregate per-account features:
-      - total_sent, total_received
-      - tx_count_sent, tx_count_received
-      - unique_partners
-      - foreign_currency_ratio
-      - cross_border_ratio
-    Returns a (num_nodes × 7) float tensor, StandardScaler-normalized.
-
-    If train_df is provided, features are computed ONLY from train transactions
-    to prevent data leakage.
-    """
     print("[4/6] Building node features (7 per node) ...")
     source_df = train_df if train_df is not None else df
     num_nodes = len(node_map)
     node_feat = np.zeros((num_nodes, 7), dtype=np.float64)
 
-    # ---- Sender-side aggregation (from source_df only) ----
     source_df["is_foreign_currency"] = (
         source_df["Payment_currency"].astype(str) != source_df["Received_currency"].astype(str)
     ).astype(int)
@@ -206,11 +159,9 @@ def build_node_features(
             node_feat[idx, 0] = row["total_sent"]
             node_feat[idx, 2] = row["tx_count_sent"]
             node_feat[idx, 4] += row["unique_receivers"]
-            # ratios will be computed after both sides are done
             node_feat[idx, 5] += row["foreign_sent"]
             node_feat[idx, 6] += row["cross_border_sent"]
 
-    # ---- Receiver-side aggregation (from source_df only) ----
     receiver_agg = source_df.groupby("Receiver_account").agg(
         total_received=("Amount", "sum"),
         tx_count_received=("Amount", "count"),
@@ -228,13 +179,11 @@ def build_node_features(
             node_feat[idx, 5] += row["foreign_recv"]
             node_feat[idx, 6] += row["cross_border_recv"]
 
-    # Convert foreign & cross-border counts → ratios
-    total_tx_per_node = node_feat[:, 2] + node_feat[:, 3]  # sent + received
-    total_tx_per_node = np.maximum(total_tx_per_node, 1.0)  # avoid div-by-zero
-    node_feat[:, 5] /= total_tx_per_node  # foreign_currency_ratio
-    node_feat[:, 6] /= total_tx_per_node  # cross_border_ratio
+    total_tx_per_node = node_feat[:, 2] + node_feat[:, 3]
+    total_tx_per_node = np.maximum(total_tx_per_node, 1.0)
+    node_feat[:, 5] /= total_tx_per_node
+    node_feat[:, 6] /= total_tx_per_node
 
-    # Normalize with StandardScaler
     scaler = StandardScaler()
     node_feat = scaler.fit_transform(node_feat)
 
@@ -242,36 +191,21 @@ def build_node_features(
     return torch.tensor(node_feat, dtype=torch.float32), scaler
 
 
-# ─── 5. Build PyG Data Object ─────────────────────────────────────────────────
 def build_pyg_data(
     df: pd.DataFrame, encoders: Dict[str, LabelEncoder]
 ) -> Tuple[Data, Dict]:
-    """
-    Build the complete PyTorch Geometric Data object.
-
-    Returns:
-        data: torch_geometric.data.Data with:
-            - x             : (num_nodes, 7)   node features
-            - edge_index    : (2, num_edges)   directed sender→receiver
-            - edge_attr     : (num_edges, 8)   edge features
-            - y             : (num_edges,)     labels (0/1)
-        artifacts: dict with node_map, scaler, etc.
-    """
     print("[5/6] Assembling PyG Data object ...")
 
-    # ── Node mapping ──
     all_accounts = pd.concat(
         [df["Sender_account"], df["Receiver_account"]]
     ).unique()
     node_map: Dict[str, int] = {str(acc): i for i, acc in enumerate(all_accounts)}
     num_nodes = len(node_map)
 
-    # ── Edge index ──
     src = df["Sender_account"].astype(str).map(node_map).values
     dst = df["Receiver_account"].astype(str).map(node_map).values
     edge_index = torch.tensor(np.stack([src, dst], axis=0), dtype=torch.long)
 
-    # ── Edge features (8 features) ──
     edge_feat_cols = [
         "Amount",
         "temporal_weight",
@@ -284,13 +218,10 @@ def build_pyg_data(
     ]
     edge_attr_np = df[edge_feat_cols].values.astype(np.float32)
 
-    # ── Edge labels ──
     y = torch.tensor(df[LABEL_COL].values, dtype=torch.float32)
 
-    # ── Train / Val / Test masks ──
     num_edges = edge_index.shape[1]
 
-    # Check if using pre-split files (has '_split' column)
     if "_split" in df.columns:
         print("      Using pre-split files (train.csv / val.csv / test.csv)")
         train_mask = torch.tensor(df["_split"].values == "train", dtype=torch.bool)
@@ -300,7 +231,6 @@ def build_pyg_data(
         val_end = train_end + int(val_mask.sum())
         print(f"      Split: train={train_end:,} | val={int(val_mask.sum()):,} | test={int(test_mask.sum()):,}")
     else:
-        # Temporal split — use absolute counts from config if set
         if TRAIN_SIZE is not None and TEST_SIZE is not None and num_edges >= (TRAIN_SIZE + TEST_SIZE):
             train_end = TRAIN_SIZE
             val_end = num_edges - TEST_SIZE
@@ -320,20 +250,17 @@ def build_pyg_data(
 
         print(f"      Temporal split: train < {df['Datetime'].iloc[train_end]} < val < {df['Datetime'].iloc[val_end]} < test")
 
-    # ── Edge features — scaler fit on TRAIN ONLY ──
     edge_scaler = StandardScaler()
-    edge_scaler.fit(edge_attr_np[:train_end])  # fit on train edges only
-    edge_attr_np = edge_scaler.transform(edge_attr_np)  # transform all
+    edge_scaler.fit(edge_attr_np[:train_end])
+    edge_attr_np = edge_scaler.transform(edge_attr_np)
     edge_attr = torch.tensor(edge_attr_np, dtype=torch.float32)
 
-    # ── Node features — computed from TRAIN edges only ──
     if "_split" in df.columns:
         train_df = df[df["_split"] == "train"].copy()
     else:
         train_df = df.iloc[:train_end].copy()
     node_features, node_scaler = build_node_features(df, node_map, train_df=train_df)
 
-    # ── Assemble Data ──
     data = Data(
         x=node_features,
         edge_index=edge_index,
@@ -363,9 +290,7 @@ def build_pyg_data(
     return data, artifacts
 
 
-# ─── 6. Print Dataset Statistics ──────────────────────────────────────────────
 def print_dataset_stats(data: Data, df: pd.DataFrame):
-    """Print comprehensive dataset statistics."""
     print("\n" + "=" * 60)
     print("   DATASET STATISTICS")
     print("=" * 60)
@@ -385,7 +310,6 @@ def print_dataset_stats(data: Data, df: pd.DataFrame):
     print(f"  Imbalance ratio (0:1)  : {ratio:.1f} : 1")
     print()
 
-    # Split statistics
     for split_name, mask in [
         ("Train", data.train_mask),
         ("Val  ", data.val_mask),
@@ -410,14 +334,11 @@ def print_dataset_stats(data: Data, df: pd.DataFrame):
     print("=" * 60)
 
 
-# ─── 7. Main Pipeline ─────────────────────────────────────────────────────────
 def main():
-    """Run the complete data preprocessing and graph construction pipeline."""
     print("╔══════════════════════════════════════════════════════════╗")
     print("║  AML Detection — Data Pipeline (Step 1)                 ║")
     print("╚══════════════════════════════════════════════════════════╝\n")
 
-    # Step 1: Load CSV — prefer pre-split files if they exist
     split_files_exist = (
         os.path.exists(TRAIN_CSV_PATH)
         and os.path.exists(VAL_CSV_PATH)
@@ -428,19 +349,14 @@ def main():
     else:
         df = load_and_clean_csv(CSV_PATH)
 
-    # Step 2: Encode categoricals
     df, encoders = encode_categorical_features(df)
 
-    # Step 3: Temporal weights
     df = compute_temporal_weight(df)
 
-    # Step 4-5: Build PyG Data
     data, artifacts = build_pyg_data(df, encoders)
 
-    # Step 6: Statistics
     print_dataset_stats(data, df)
 
-    # Save outputs
     print(f"\n[6/6] Saving outputs ...")
     torch.save(data, OUTPUT_DATA_PATH)
     print(f"      ✓ PyG Data saved to: {OUTPUT_DATA_PATH}")

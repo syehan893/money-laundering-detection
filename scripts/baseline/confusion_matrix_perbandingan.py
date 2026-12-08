@@ -1,21 +1,3 @@
-"""
-scripts/baseline/confusion_matrix_perbandingan.py — Confusion matrix tiga metode
-=================================================================================
-Menyajikan confusion matrix Random Forest, XGBoost, dan GAT v5 berdampingan pada
-sumbu yang sama, sehingga selisihnya terbaca langsung tanpa perlu membandingkan
-tiga gambar terpisah.
-
-Ketiganya dievaluasi pada test set yang sama dengan ambang yang sama-sama dipilih
-di validation memakai kriteria minimum FP+FN.
-
-Keluaran:
-  - docs/images/confusion_matrix_perbandingan.png
-  - docs/images/perbandingan_metode_bar.png
-
-Usage:
-    python scripts/baseline/confusion_matrix_perbandingan.py
-"""
-
 from __future__ import annotations
 
 import json
@@ -29,7 +11,6 @@ import numpy as np
 
 
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -52,7 +33,6 @@ SEQ_BLUE = ["#fcfcfb", "#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#
 INK = "#0b0b0b"
 INK_SOFT = "#52514e"
 SURFACE = "#fcfcfb"
-# Satu warna beraksen per metode, dipakai konsisten di kedua gambar
 AKSEN = {"Random Forest": "#b8733a", "XGBoost": "#7d6ba8",
          "GAT v5 (ensemble)": "#256abf", "GAT v6 (ensemble beragam)": "#104281"}
 
@@ -61,7 +41,6 @@ IMG_BAR = os.path.join(PROJECT_ROOT, "docs", "images", "perbandingan_metode_bar.
 
 
 def _id(n) -> str:
-    """Pemisah ribuan gaya Indonesia."""
     return f"{int(n):,}".replace(",", ".")
 
 
@@ -74,17 +53,13 @@ def _dec(x: float, digits: int = 4) -> str:
 
 
 def _nama_pendek(nama: str) -> str:
-    """Nama metode tanpa keterangan cara penggabungan, untuk label gambar."""
     return (nama.replace(" (ensemble beragam)", "")
                 .replace(" (ensemble 3 seed)", "")
                 .replace(" (ensemble)", ""))
 
 
 def panel(ax_cm, ax_txt, cm: dict, mt: dict, nama: str, warna: str) -> None:
-    """Satu kolom: confusion matrix di atas, metrik ringkas di bawah."""
     counts = np.array([[cm["tn"], cm["fp"]], [cm["fn"], cm["tp"]]], dtype=float)
-    # Dinormalisasi per baris; tanpa itu sel FP/FN tak terlihat di samping TN
-    # yang bernilai ratusan ribu.
     rate = counts / counts.sum(axis=1, keepdims=True)
 
     cmap = LinearSegmentedColormap.from_list("seq_blue", SEQ_BLUE)
@@ -100,8 +75,6 @@ def panel(ax_cm, ax_txt, cm: dict, mt: dict, nama: str, warna: str) -> None:
 
     ax_cm.set_xticks([0, 1], ["Prediksi\nNormal", "Prediksi\nLaundering"], fontsize=9)
     ax_cm.set_yticks([0, 1], ["Aktual\nNormal", "Aktual\nLaundering"], fontsize=9)
-    # Keterangan cara penggabungan dibuang dari judul panel; hal itu dijelaskan
-    # di dokumen, dan di gambar hanya membuat judul panjang tanpa menambah makna.
     judul = _nama_pendek(nama)
     ax_cm.set_title(judul, fontsize=12.5, fontweight="bold", color=warna, pad=10)
     for s in ax_cm.spines.values():
@@ -145,15 +118,6 @@ def gambar_confusion(hasil: dict) -> None:
 
 
 def gambar_batang(hasil: dict) -> None:
-    """
-    Batang FP dan FN berdampingan.
-
-    Skala linear dari nol, bukan logaritmik: seluruh nilai berkumpul di rentang
-    sempit (puluhan), sehingga skala log hanya memotong batang di bawah dan
-    memaksa sumbu menampilkan notasi ilmiah. Memulai sumbu dari nol juga menjaga
-    perbandingan tetap jujur -- memotong sumbu akan melebih-lebihkan selisih
-    yang sebenarnya hanya beberapa satuan.
-    """
     nama = list(hasil.keys())
     fp = [hasil[n]["confusion_matrix"]["fp"] for n in nama]
     fn = [hasil[n]["confusion_matrix"]["fn"] for n in nama]

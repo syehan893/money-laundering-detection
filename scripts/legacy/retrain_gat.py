@@ -1,25 +1,8 @@
-"""
-scripts/retrain_gat.py — One-command GAT retraining pipeline.
-===============================================================
-This script runs the full AML detection training pipeline:
-    1. Data preprocessing & graph construction (if needed).
-    2. GAT model training with cost-sensitive focal loss + hard mining.
-    3. Test evaluation and metrics saving.
-
-Usage:
-    python scripts/retrain_gat.py [--force-pipeline]
-
-Options:
-    --force-pipeline   Re-run data_pipeline.py even if processed_data.pt exists.
-"""
-
 import argparse
 import os
 import sys
 
-# Add project root to Python path
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -51,7 +34,6 @@ def main():
     print("AML Guard — End-to-End GAT Retraining")
     print("=" * 60)
 
-    # Step 1: Data pipeline
     if not os.path.exists(DATA_PATH) or args.force_pipeline:
         print("\n[Step 1/3] Running data pipeline ...")
         run_data_pipeline()
@@ -59,11 +41,9 @@ def main():
         print(f"\n[Step 1/3] Skipping data pipeline (found {DATA_PATH}).")
         print("            Use --force-pipeline to regenerate.")
 
-    # Step 2: Training
     print("\n[Step 2/3] Running GAT training ...")
     metrics = run_training()
 
-    # Step 3: Summary
     print("\n[Step 3/3] Final test metrics summary:")
     cm = metrics.get("confusion_matrix", {})
     rates = metrics.get("error_rates", {})

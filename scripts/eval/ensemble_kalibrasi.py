@@ -1,36 +1,3 @@
-"""
-scripts/eval/ensemble_kalibrasi.py — Penggabungan anggota yang skalanya berbeda
-================================================================================
-Merata-ratakan probabilitas mentah hanya sah bila seluruh anggota terkalibrasi
-sama. Pada ensemble ini tidak demikian: anggota dengan `fn_cost = 12` memusatkan
-skornya di sekitar 0,73 sedangkan anggota dengan `fn_cost = 5` di sekitar 0,30.
-Rata-rata aritmetiknya mencampur dua satuan yang tidak sebanding, sehingga
-anggota bernilai tinggi mendominasi tanpa alasan.
-
-Tiga cara penggabungan diuji di sini, semuanya dinilai di validation:
-
-  1. rata-rata probabilitas  -- acuan, cara yang dipakai v5
-  2. rata-rata peringkat     -- tiap anggota diubah menjadi peringkat persentil
-                                lebih dulu, sehingga skalanya seragam tanpa
-                                mengasumsikan bentuk distribusi apa pun
-  3. stacking                -- regresi logistik dilatih di validation dengan
-                                probabilitas tiap anggota sebagai fitur, jadi
-                                bobot tiap anggota dipelajari, bukan disamakan
-
-Stacking dilatih pada validation dan diuji pada test. Validation dengan demikian
-berperan ganda: memilih ambang dan melatih penggabung. Itu sah karena test tetap
-tidak tersentuh, tetapi berarti estimasi stacking sedikit lebih optimistis
-daripada dua cara lainnya, dan itu dinyatakan pada keluarannya.
-
-Keluaran:
-  - data/results/evaluation_ensemble_kalibrasi.json
-  - data/results/test_probs_v6_terbaik.npy
-
-Usage:
-    python scripts/eval/ensemble_kalibrasi.py
-    python scripts/eval/ensemble_kalibrasi.py --cpu
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -47,7 +14,6 @@ import torch
 
 
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -80,7 +46,6 @@ def confusion(y: np.ndarray, pred: np.ndarray) -> dict:
 
 
 def pilih_ambang_seimbang(probs: np.ndarray, y: np.ndarray) -> float:
-    """Ambang yang meminimalkan FP + FN, disisir pada seluruh nilai unik."""
     order = np.argsort(probs)
     p_sorted, y_sorted = probs[order], y[order].astype(np.int64)
     n_pos = int(y_sorted.sum())
@@ -93,7 +58,6 @@ def pilih_ambang_seimbang(probs: np.ndarray, y: np.ndarray) -> float:
 
 
 def ke_peringkat(p: np.ndarray) -> np.ndarray:
-    """Ubah skor menjadi peringkat persentil dalam [0, 1]."""
     order = np.argsort(p, kind="mergesort")
     peringkat = np.empty(len(p), dtype=np.float64)
     peringkat[order] = np.arange(len(p), dtype=np.float64)
@@ -101,7 +65,6 @@ def ke_peringkat(p: np.ndarray) -> np.ndarray:
 
 
 def muat_probabilitas(device) -> dict:
-    """Jalankan tiap anggota pada graf dan kembalikan probabilitasnya."""
     data = torch.load(C.DATA_V5_PATH, weights_only=False)
     tensors = {k: getattr(data, k).to(device)
                for k in ("x", "edge_index", "edge_attr", "edge_cat")}
@@ -189,7 +152,6 @@ def main() -> None:
     catat("rata-rata peringkat (6 anggota)", np.mean([pr[n] for n in nama], axis=0),
           "skala seragam, keragaman penuh")
 
-    # ── Stacking: regresi logistik dilatih di validation ──
     from sklearn.linear_model import LogisticRegression
 
     X = np.column_stack([probs[n] for n in nama])
@@ -202,7 +164,6 @@ def main() -> None:
     for n, w in sorted(zip(nama, meta.coef_[0]), key=lambda t: -abs(t[1])):
         print(f"      {n:<16} {w:+.3f}")
 
-    # ── Acuan pembanding ──
     print("\n" + "=" * 84)
     print("  Acuan: XGBoost FP 53 / FN 95   |   Random Forest FP 63 / FN 92")
     print("=" * 84)

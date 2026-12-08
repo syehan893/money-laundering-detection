@@ -1,28 +1,3 @@
-"""
-model_v2.py — EdgeGATModelV2 (embedding kategorikal + GAT dalam)
-==================================================================
-Perbaikan terhadap `model.py` (v1):
-
-1. **Embedding untuk kategorikal.** v1 memberi makan indeks LabelEncoder
-   yang sudah di-StandardScaler ke Linear layer, sehingga "Euro" dan "Yen"
-   hanya berbeda pada besaran angka. v2 memakai `nn.Embedding` terpisah
-   untuk mata uang, lokasi bank, dan tipe pembayaran — pasangan seperti
-   "Mexican Peso -> UK pounds" bisa dipelajari sebagai kombinasi, bukan
-   sebagai selisih angka.
-
-2. **GAT 3 layer + LayerNorm + residual.** Jangkauan tetangga 3 hop
-   diperlukan untuk pola berlapis (layering) yang melewati akun perantara.
-
-3. **Interaksi eksplisit src-dst.** Selain konkatenasi, representasi edge
-   menyertakan hasil perkalian elemen (src * dst) dan selisih |src - dst|,
-   sehingga classifier dapat menilai *kecocokan* dua akun, bukan sekadar
-   profil masing-masing.
-
-4. **Loss sadar-subkelompok.** `WeightedFocalLoss` menerima bobot per
-   sampel, dipakai untuk memberi penalti ekstra pada tipologi laundering
-   langka (lihat RARE_POSITIVE_LOSS_WEIGHT).
-"""
-
 from typing import List, Optional, Sequence
 
 import torch
@@ -33,19 +8,6 @@ from torch_geometric.nn import GATConv
 
 
 class WeightedFocalLoss(nn.Module):
-    """
-    Focal loss cost-sensitive dengan dukungan bobot per sampel.
-
-    FL(p_t) = -alpha_t * cost_t * w_i * (1 - p_t)^gamma * log(p_t)
-
-    Args:
-        alpha: Bobot kelas positif.
-        gamma: Parameter fokus.
-        fn_cost: Penalti untuk false negative (dikenakan pada sampel positif).
-        fp_cost: Penalti untuk false positive (dikenakan pada sampel negatif).
-        label_smoothing: Pelunakan target keras.
-    """
-
     def __init__(
         self,
         alpha: float = 0.9,
@@ -93,24 +55,6 @@ class WeightedFocalLoss(nn.Module):
 
 
 class EdgeGATModelV2(nn.Module):
-    """
-    GAT untuk klasifikasi level-edge dengan embedding kategorikal.
-
-    Args:
-        node_feat_dim: Jumlah fitur node numerik.
-        edge_numeric_dim: Jumlah fitur edge numerik.
-        cat_cardinalities: Jumlah kategori per kolom kategorikal
-            (urutan: payment_currency, received_currency,
-            sender_location, receiver_location, payment_type).
-        cat_emb_dims: Dimensi embedding untuk tiap kolom kategorikal.
-        hidden_dim: Dimensi tersembunyi per head GAT.
-        num_heads: Jumlah attention head pada layer pertama.
-        num_layers: Kedalaman encoder GAT (>= 2).
-        dropout: Tingkat dropout.
-        use_layer_norm: Pakai LayerNorm (True) atau BatchNorm (False).
-        use_residual: Aktifkan residual connection antar layer GAT.
-    """
-
     def __init__(
         self,
         node_feat_dim: int = 20,
@@ -143,21 +87,14 @@ class EdgeGATModelV2(nn.Module):
         self.num_typologies = num_typologies
         self.cat_embed_dropout = cat_embed_dropout
 
-        # ── Embedding kategorikal ──
         self.cat_embeddings = nn.ModuleList([
             nn.Embedding(card, dim) for card, dim in zip(cat_cardinalities, cat_emb_dims)
         ])
         cat_total_dim = int(sum(cat_emb_dims))
 
-        # ── Encoder GAT ──
         self.gat_layers = nn.ModuleList()
         self.gat_norms = nn.ModuleList()
 
-        # Atensi sadar-edge: fitur transaksi ikut menentukan bobot atensi antar
-        # akun. Tanpa ini, `edge_attr` sama sekali tidak menyentuh perhitungan
-        # atensi -- bobot murni berasal dari embedding node, sehingga nominal dan
-        # waktu transaksi tidak berpengaruh pada seberapa besar satu akun
-        # memperhatikan akun lain.
         edge_dim = edge_attn_dim if use_edge_attention else None
         if use_edge_attention:
             self.edge_attn_proj = nn.Sequential(
@@ -166,9 +103,6 @@ class EdgeGATModelV2(nn.Module):
                 nn.ELU(),
             )
 
-        # Layer pertama multi-head (concat), layer berikutnya single-head dengan
-        # dimensi tetap hidden_dim -- menjaga jejak memori pada graf 321K node
-        # sekaligus membuat residual connection berlaku mulai layer ketiga.
         self.gat_layers.append(
             GATConv(node_feat_dim, hidden_dim, heads=num_heads, dropout=dropout,
                     concat=True, edge_dim=edge_dim)
@@ -186,7 +120,6 @@ class EdgeGATModelV2(nn.Module):
                 nn.LayerNorm(out_dim) if use_layer_norm else nn.BatchNorm1d(out_dim)
             )
 
-        # ── Transformasi fitur edge ──
         edge_in_dim = edge_numeric_dim + cat_total_dim
         edge_proj_dim = 64
         self.edge_transform = nn.Sequential(
@@ -198,11 +131,7 @@ class EdgeGATModelV2(nn.Module):
             nn.ELU(),
         )
 
-        # ── Classifier ──
-        # [src, dst, src*dst, |src-dst|, edge] -> 4 * hidden_dim + edge_proj_dim
         classifier_in = hidden_dim * 4 + edge_proj_dim
-        # Trunk dipisah dari kepala agar representasi yang sama dipakai bersama
-        # oleh tugas biner dan tugas pengenalan jenis pola (multi-task).
         self.trunk = nn.Sequential(
             nn.Linear(classifier_in, 128),
             nn.LayerNorm(128),
@@ -213,24 +142,16 @@ class EdgeGATModelV2(nn.Module):
             nn.Dropout(dropout),
         )
         self.classifier_head = nn.Linear(64, 1)
-        # Kepala tambahan: memprediksi jenis pola, bukan sekadar laundering/bukan.
-        # Memaksa model membentuk representasi khas tiap pola alih-alih satu
-        # batas keputusan umum.
         self.typology_head = nn.Linear(64, num_typologies) if num_typologies > 0 else None
 
         self.edge_chunk_size = 150_000
 
-        # Gradient checkpointing: aktivasi tiap layer GAT dihitung ulang saat
-        # backward alih-alih disimpan. Pada graf 1,22 juta edge, menyimpan
-        # attention message layer pertama saja butuh >1,4 GB -- melebihi sisa
-        # VRAM 8 GB. Biayanya ~30% waktu training.
         self.use_grad_checkpoint = True
 
     def _gat_layer(
         self, gat: nn.Module, norm: nn.Module, h: torch.Tensor,
         edge_index: torch.Tensor, edge_attn: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
-        """Satu blok GAT: konvolusi -> normalisasi -> ELU -> dropout."""
         out = gat(h, edge_index, edge_attr=edge_attn) if edge_attn is not None \
             else gat(h, edge_index)
         out = norm(out)
@@ -241,7 +162,6 @@ class EdgeGATModelV2(nn.Module):
         self, x: torch.Tensor, edge_index: torch.Tensor,
         edge_attn: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
-        """Jalankan encoder GAT dengan residual bila dimensi cocok."""
         h = x
         use_ckpt = self.use_grad_checkpoint and self.training and torch.is_grad_enabled()
 
@@ -259,32 +179,16 @@ class EdgeGATModelV2(nn.Module):
         return h
 
     def _cat_embeddings(self, edge_cat: torch.Tensor) -> List[torch.Tensor]:
-        """
-        Embedding kategorikal, dengan dropout tingkat-kolom saat training.
-
-        Seluruh vektor embedding sebuah kolom dinolkan untuk sebagian edge yang
-        dipilih acak. Berbeda dari dropout elemen biasa, ini menghapus kolom itu
-        secara utuh sehingga model tidak bisa menyusun ulang isinya dari dimensi
-        yang tersisa, dan terpaksa mengandalkan struktur graf serta nominal.
-
-        Alasannya terukur: pada v4, Payment_type "Cash Deposit" menyumbang 323
-        dari 480 false positive (FPR 3,24%, 28x rata-rata) meski laundering
-        rate-nya normal (14,03%). Model menghafal prior kategorikal dari data
-        SAML-D asli, tempat Cash Deposit memang 10x lebih sering dipakai
-        pencucian uang, lalu menerapkannya pada akun yang grafnya kosong.
-        """
         embs = [emb(edge_cat[:, i]) for i, emb in enumerate(self.cat_embeddings)]
         if self.training and self.cat_embed_dropout > 0.0:
             kept = []
             for e in embs:
                 mask = torch.rand(e.shape[0], 1, device=e.device) >= self.cat_embed_dropout
-                # Diskalakan seperti dropout biasa agar besaran rata-rata tetap
                 kept.append(e * mask / (1.0 - self.cat_embed_dropout))
             embs = kept
         return embs
 
     def _edge_repr(self, edge_numeric: torch.Tensor, edge_cat: torch.Tensor) -> torch.Tensor:
-        """Gabungkan fitur numerik dengan embedding kategorikal."""
         return self.edge_transform(torch.cat([edge_numeric] + self._cat_embeddings(edge_cat), dim=1))
 
     def encode_nodes(
@@ -292,12 +196,6 @@ class EdgeGATModelV2(nn.Module):
         edge_attr: Optional[torch.Tensor] = None,
         edge_cat: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
-        """
-        Hasilkan embedding node lewat encoder GAT (message passing graf penuh).
-
-        Bila atensi sadar-edge aktif, `edge_attr` dan `edge_cat` wajib diisi
-        supaya fitur transaksi ikut membentuk bobot atensi.
-        """
         edge_attn = None
         if self.use_edge_attention and edge_attr is not None and edge_cat is not None:
             edge_attn = self.edge_attn_proj(
@@ -314,18 +212,6 @@ class EdgeGATModelV2(nn.Module):
         chunked: bool = False,
         return_typology: bool = False,
     ) -> torch.Tensor:
-        """
-        Skor edge dari embedding node yang sudah dihitung.
-
-        Memisahkan tahap ini dari encoding memungkinkan training hanya
-        menyimpan graf autograd untuk edge yang benar-benar masuk batch —
-        tanpa ini, 1,22 juta edge sekaligus melebihi VRAM 8 GB.
-
-        Args:
-            h: Embedding node dari `encode_nodes`.
-            subset: Indeks edge yang ingin diskor (None = seluruh edge).
-            chunked: Proses per potongan (dipakai saat inferensi no_grad).
-        """
         if subset is not None:
             src = edge_index[0][subset]
             dst = edge_index[1][subset]
@@ -369,17 +255,6 @@ class EdgeGATModelV2(nn.Module):
         subset: Optional[torch.Tensor] = None,
         chunked: bool = True,
     ) -> torch.Tensor:
-        """
-        Args:
-            x: Fitur node (num_nodes, node_feat_dim).
-            edge_index: Indeks edge (2, num_edges).
-            edge_attr: Fitur edge numerik (num_edges, edge_numeric_dim).
-            edge_cat: Indeks kategorikal edge (num_edges, num_cat_cols).
-            subset: Bila diisi, hanya edge tersebut yang diskor.
-
-        Returns:
-            Logit mentah per edge.
-        """
         h = self.encode_nodes(x, edge_index, edge_attr, edge_cat)
         return self.score_edges(h, edge_index, edge_attr, edge_cat, subset=subset, chunked=chunked)
 
@@ -390,12 +265,10 @@ class EdgeGATModelV2(nn.Module):
         edge_attr: torch.Tensor,
         edge_cat: torch.Tensor,
     ) -> torch.Tensor:
-        """Mode inferensi — mengembalikan probabilitas 0–1."""
         return torch.sigmoid(self.forward(x, edge_index, edge_attr, edge_cat))
 
 
 def count_parameters(model: nn.Module) -> int:
-    """Hitung parameter yang dilatih."""
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
 
 

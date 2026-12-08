@@ -1,15 +1,3 @@
-"""
-populate_mongodb.py — Populate MongoDB Without Training
-=======================================================
-Use trained model + processed data to populate MongoDB collections:
-  - transactions
-  - accounts
-  - training_metrics (optional)
-
-Usage:
-    python -m backend.scripts.populate_mongodb
-"""
-
 import gc
 import json
 import math
@@ -45,7 +33,6 @@ def populate():
     print("║  Populate MongoDB from Trained Model                     ║")
     print("╚══════════════════════════════════════════════════════════╝\n")
 
-    # ── Check prerequisites ──
     if not os.path.exists(DATA_PATH):
         print(f"  ❌ {DATA_PATH} not found! Run data_pipeline.py first.")
         return
@@ -53,12 +40,10 @@ def populate():
         print(f"  ❌ {MODEL_PATH} not found! Train the model first.")
         return
 
-    # ── Load data ──
     print("[1/4] Loading processed data ...")
     data = torch.load(DATA_PATH, weights_only=False)
     print(f"  Nodes: {data.num_nodes:,} | Edges: {data.edge_index.shape[1]:,}")
 
-    # ── Load model ──
     print("\n[2/4] Loading model ...")
     device = get_device()
     model = EdgeGATModel(
@@ -72,7 +57,6 @@ def populate():
     model.eval()
     print(f"  ✓ Model loaded: {MODEL_PATH}")
 
-    # ── Run inference ──
     print("\n[3/4] Running inference ...")
     with torch.no_grad():
         preds = model.predict(
@@ -81,7 +65,6 @@ def populate():
     preds_np = preds.cpu().numpy()
     print(f"  ✓ Predictions: {len(preds_np):,} edges")
 
-    # ── Load CSV ──
     print("\n[4/4] Populating MongoDB ...")
     if os.path.exists(CSV_PATH):
         df = pd.read_csv(CSV_PATH)
@@ -108,7 +91,6 @@ def populate():
         lambda p: get_risk_category(float(p))
     )
 
-    # Normalize column names
     df["sender_account"] = df["Sender_account"].astype(str)
     df["receiver_account"] = df["Receiver_account"].astype(str)
     df["amount"] = df["Amount"]
@@ -119,7 +101,6 @@ def populate():
     df["payment_type"] = df["Payment_type"]
     df["is_laundering"] = df["Is_laundering"].astype(int)
 
-    # ── Build account profiles ──
     print("  🔄 Building account profiles ...")
     accounts = {}
 
@@ -162,7 +143,6 @@ def populate():
         a["total_tx"] += len(grp)
         a["risk_probs"].extend(grp["prediction_probability"].tolist())
 
-    # Finalize accounts
     for acc_id, a in accounts.items():
         total_tx = max(a["total_tx"], 1)
         probs = a["risk_probs"]
@@ -181,11 +161,9 @@ def populate():
         del a["cross_border_tx"]
         del a["total_tx"]
 
-    # ── Insert to MongoDB ──
     db = get_sync_db()
     setup_sync_indexes(db)
 
-    # Transactions
     print("  🔄 Inserting transactions into MongoDB ...")
     db.transactions.drop()
     tx_cols = [
@@ -212,7 +190,6 @@ def populate():
         print(f"    Inserted {min(i + batch_size, len(tx_docs)):,} / {len(tx_docs):,} transactions")
     print(f"  ✓ Transactions: {len(tx_docs):,} documents")
 
-    # Accounts
     print("  🔄 Inserting accounts into MongoDB ...")
     db.accounts.drop()
     acc_docs = list(accounts.values())
@@ -222,14 +199,12 @@ def populate():
         print(f"    Inserted {min(i + batch_size, len(acc_docs)):,} / {len(acc_docs):,} accounts")
     print(f"  ✓ Accounts: {len(acc_docs):,} documents")
 
-    # Training metrics (if available)
     if os.path.exists(METRICS_PATH):
         print("  🔄 Inserting training metrics ...")
         with open(METRICS_PATH) as f:
             metrics_doc = json.load(f)
         metrics_doc["run_id"] = datetime.now().isoformat()
         metrics_doc["created_at"] = datetime.now()
-        # Sanitize NaN values
         for h in metrics_doc.get("training_history", []):
             for k, v in h.items():
                 if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):

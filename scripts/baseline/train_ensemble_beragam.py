@@ -1,36 +1,3 @@
-"""
-scripts/baseline/train_ensemble_beragam.py — Anggota ensemble dengan konfigurasi beragam
-==========================================================================================
-Melatih tiga anggota ensemble tambahan yang konfigurasinya sengaja dibedakan,
-untuk digabung dengan tiga seed v5 yang sudah ada.
-
-Mengapa dibedakan, bukan sekadar seed baru
--------------------------------------------
-Ensemble bekerja karena anggotanya membuat kesalahan yang berbeda. Beberapa seed
-dengan konfigurasi identik menghasilkan model yang sangat mirip, sehingga
-rata-ratanya hanya meredam sedikit varians. Anggota dengan bias induktif berbeda
-menghasilkan kesalahan yang lebih tidak berkorelasi, dan rata-ratanya lebih kuat.
-
-Diagnosis yang melandasi pilihan konfigurasinya
------------------------------------------------
-Ketiga seed v5 dilatih dengan `fn_cost = 12.0` berbanding `fp_cost = 1.0`. Model
-karenanya takut melewatkan pencucian uang dua belas kali lebih besar daripada
-takut salah tuduh, dan melempar kasus ambigu ke sisi positif dengan penuh
-keyakinan. Akibatnya terukur: 62 false positive yang tersisa punya skor median
-0,9998 -- model yakin salah, sehingga menggeser ambang tidak menyentuhnya sama
-sekali. Sementara 80 false negative justru berkumpul tepat di bawah ambang
-(median 0,5144).
-
-Anggota baru di sini memakai `fn_cost` yang jauh lebih rendah untuk menekan
-keyakinan berlebih itu. GAT punya keunggulan 15 false negative atas XGBoost
-(80 berbanding 95), yang memberi ruang untuk ditukar dengan pengurangan false
-positive.
-
-Usage:
-    python scripts/baseline/train_ensemble_beragam.py
-    python scripts/baseline/train_ensemble_beragam.py --only C
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -42,7 +9,6 @@ warnings.filterwarnings("ignore")
 
 
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -54,7 +20,6 @@ def _find_root(start: str) -> str:
 PROJECT_ROOT = _find_root(__file__)
 sys.path.insert(0, PROJECT_ROOT)
 
-# Tiga arah bias yang berbeda. `tag` menentukan nama berkas keluaran.
 ANGGOTA = {
     "C": {
         "tag": "costlow", "seed": 7,

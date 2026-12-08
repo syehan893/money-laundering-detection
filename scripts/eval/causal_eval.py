@@ -1,35 +1,3 @@
-"""
-scripts/causal_eval.py — Evaluasi kausal (streaming) model v2
-================================================================
-Menjawab: berapa performa model bila dijalankan sebagaimana adanya di
-produksi, yaitu saat menilai sebuah transaksi ia hanya boleh melihat
-transaksi yang **sudah** terjadi?
-
-Latar belakang
---------------
-Training dan evaluasi standar pada GNN bersifat **transduktif**: message
-passing dijalankan atas seluruh graf, termasuk edge periode test. Label test
-memang tidak pernah dipakai, tetapi *struktur* periode test ikut membentuk
-embedding node. Di produksi hal itu mustahil — saat transaksi masuk, edge
-masa depan belum ada.
-
-Skrip ini mengevaluasi secara kausal: periode test dipecah menjadi beberapa
-jendela kronologis, lalu tiap jendela dinilai memakai graf yang hanya berisi
-edge sebelum jendela itu. Hasilnya adalah batas bawah yang realistis.
-
-Tiga angka yang dibandingkan:
-  1. Transduktif  — graf penuh (angka yang lazim dilaporkan di literatur GNN).
-  2. Kausal       — bertahap per jendela waktu (mendekati kondisi produksi).
-  3. Beku         — graf hanya train+val (pesimistis: seolah tidak ada
-                    pembaruan graf sama sekali selama periode test).
-
-Output:
-  - data/causal_eval.json
-
-Usage:
-    python scripts/causal_eval.py [--windows 16]
-"""
-
 import argparse
 import json
 import os
@@ -44,7 +12,6 @@ import numpy as np
 import torch
 
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -63,7 +30,6 @@ OUT_JSON = C.resolve("causal_eval.json")
 
 
 def load_model(artifacts: Dict, device: torch.device) -> EdgeGATModelV2:
-    """Muat model v2 dengan konfigurasi dari backend.config."""
     model = EdgeGATModelV2(
         node_feat_dim=C.NODE_FEAT_DIM_V2,
         edge_numeric_dim=C.EDGE_NUMERIC_DIM_V2,
@@ -86,13 +52,6 @@ def score_with_graph(
     target_idx: torch.Tensor,
     device: torch.device,
 ) -> np.ndarray:
-    """
-    Skor `target_idx` memakai `graph_edges` sebagai graf message passing.
-
-    Memisahkan graf (konteks) dari target (yang dinilai) inilah yang membuat
-    evaluasi kausal mungkin: konteks dibatasi pada masa lalu, target tetap
-    edge periode test.
-    """
     h = model.encode_nodes(data.x.to(device), graph_edges.to(device))
     logits = model.score_edges(
         h, data.edge_index.to(device), data.edge_attr.to(device),
@@ -104,7 +63,6 @@ def score_with_graph(
 def metrics_at_fp_budget(
     probs: np.ndarray, labels: np.ndarray, is_rare: np.ndarray, rate: float = 0.001
 ) -> Dict:
-    """Metrik pada anggaran FPR tertentu (default 0,1%)."""
     neg = np.sort(probs[labels == 0])[::-1]
     thr = float(neg[min(int(len(neg) * rate), len(neg) - 1)])
     pred = probs >= thr
@@ -156,14 +114,10 @@ def main() -> None:
 
     results: Dict = {}
 
-    # ── 1. Transduktif: graf penuh ──
     print("[1/3] Transduktif (graf penuh, termasuk edge periode test) ...")
     probs_trans = score_with_graph(model, data, data.edge_index, test_idx, device)
     results["transduktif"] = metrics_at_fp_budget(probs_trans, labels, is_rare)
 
-    # ── 2. Kausal: bertahap per jendela ──
-    # Baris pada periode test sudah terurut kronologis (lihat data_pipeline_v2),
-    # sehingga pemotongan berdasarkan posisi setara dengan pemotongan waktu.
     print(f"[2/3] Kausal bertahap ({args.windows} jendela) ...")
     probs_causal = np.zeros(len(test_idx), dtype=np.float32)
     bounds = np.linspace(0, len(test_idx), args.windows + 1).astype(int)
@@ -173,7 +127,6 @@ def main() -> None:
         lo, hi = bounds[w], bounds[w + 1]
         if lo == hi:
             continue
-        # Konteks = seluruh edge masa lalu + edge periode test dari jendela sebelumnya
         if lo > 0:
             context = torch.cat([past_edges, data.edge_index[:, test_idx[:lo]]], dim=1)
         else:
@@ -188,12 +141,10 @@ def main() -> None:
 
     results["kausal"] = metrics_at_fp_budget(probs_causal, labels, is_rare)
 
-    # ── 3. Beku: graf hanya train+val ──
     print("[3/3] Graf beku (hanya train+val) ...")
     probs_frozen = score_with_graph(model, data, past_edges, test_idx, device)
     results["beku"] = metrics_at_fp_budget(probs_frozen, labels, is_rare)
 
-    # ── Laporan ──
     print("\n" + "=" * 92)
     print("PERFORMA TEST SET PADA ANGGARAN FPR 0,1% — tiga cara message passing")
     print("=" * 92)

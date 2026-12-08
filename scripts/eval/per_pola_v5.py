@@ -1,19 +1,3 @@
-"""
-per_pola_v5.py — Jumlah transaksi terdeteksi dan tidak terdeteksi per pola
-===========================================================================
-Menghitung, untuk tiap pola money laundering pada data uji, berapa transaksi
-yang terdeteksi dan yang lolos oleh ensemble v5 pada threshold yang dipilih di
-data validasi. Hasilnya ditampilkan di halaman Dashboard dan menjadi sumber
-Tabel 13 (Recall per Pola) pada naskah.
-
-Masukan : data/raw/test_v4.csv, data/results/test_probs_v5_ensemble.npy,
-          data/results/evaluation_v5.json (threshold)
-Keluaran: data/results/per_pola_v5.json
-
-Pemakaian:
-    python scripts/eval/per_pola_v5.py
-"""
-
 from __future__ import annotations
 
 import json
@@ -34,10 +18,10 @@ def _find_root(start: str) -> str:
 
 sys.path.insert(0, _find_root(__file__))
 
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
+import numpy as np
+import pandas as pd
 
-import backend.config as C  # noqa: E402
+import backend.config as C
 
 LABELS = {
     "Fan_Out": "Fan-Out",

@@ -1,13 +1,3 @@
-"""
-evaluate_test.py — Standalone Test Set Evaluation
-==================================================
-Load trained model and evaluate ONLY on the test set.
-Useful after training to get final test metrics without retraining.
-
-Usage:
-    python -m backend.scripts.evaluate_test
-"""
-
 import gc
 import json
 import os
@@ -40,7 +30,6 @@ def evaluate_test():
     print("║  AML Detection — Test Set Evaluation                     ║")
     print("╚══════════════════════════════════════════════════════════╝\n")
 
-    # ── Load data ──
     print("[1/3] Loading processed data ...")
     if not os.path.exists(DATA_PATH):
         print(f"  ❌ {DATA_PATH} not found! Run data_pipeline.py first.")
@@ -51,7 +40,6 @@ def evaluate_test():
     test_sz = int(data.test_mask.sum().item())
     print(f"  Test set size: {test_sz:,} edges")
 
-    # ── Load model ──
     print("\n[2/3] Loading model ...")
     device = get_device()
     model = EdgeGATModel(
@@ -59,7 +47,7 @@ def evaluate_test():
         edge_feat_dim=data.edge_attr.shape[1],
         hidden_dim=64,
         num_heads=4,
-        dropout=0.0,  # inference: no dropout
+        dropout=0.0,
     ).to(device)
 
     if not os.path.exists(MODEL_PATH):
@@ -70,7 +58,6 @@ def evaluate_test():
     model.eval()
     print(f"  ✓ Model loaded from {MODEL_PATH}")
 
-    # ── Evaluate on test set ──
     print("\n[3/3] Evaluating on test set ...")
     criterion = FocalLoss(alpha=FOCAL_ALPHA, gamma=FOCAL_GAMMA).to(device)
 
@@ -86,7 +73,6 @@ def evaluate_test():
     labels = data.y[data.test_mask].cpu().numpy()
     loss = criterion(logits[data.test_mask], data.y[data.test_mask].to(device)).item()
 
-    # Find optimal threshold on validation, then apply to test
     val_probs = torch.sigmoid(logits[data.val_mask]).cpu().numpy()
     val_labels = data.y[data.val_mask].cpu().numpy()
 
@@ -118,7 +104,6 @@ def evaluate_test():
     print(f"  Actual 0 (Normal)     {cm[0][0]:>8,}       {cm[0][1]:>8,}")
     print(f"  Actual 1 (Launder)    {cm[1][0]:>8,}       {cm[1][1]:>8,}")
 
-    # ── Risk category distribution ──
     print("\n  ── Risk Distribution (Test Set) ──")
     risk_counts = {"Low": 0, "Moderate": 0, "High": 0, "Critical": 0}
     for p in probs:
@@ -130,7 +115,6 @@ def evaluate_test():
         bar = "█" * int(pct / 2)
         print(f"  {cat:>10}: {count:>8,}  ({pct:5.2f}%) {bar}")
 
-    # Save test metrics
     test_output = {
         "threshold": float(best_t),
         "test_precision": float(precision),

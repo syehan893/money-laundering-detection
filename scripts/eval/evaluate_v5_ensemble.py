@@ -1,21 +1,3 @@
-"""
-scripts/evaluate_v5_ensemble.py — Evaluasi ensemble v5 dan perbandingan dengan v4
-=================================================================================
-Menjalankan tiap model seed pada seluruh graf, merata-ratakan probabilitasnya,
-lalu memilih ambang pada **validation** dan menerapkannya apa adanya ke test.
-
-Ambang tidak boleh dipilih di test. Kalau dipilih di test, angka yang dilaporkan
-adalah hasil terbaik yang bisa dicapai *setelah* melihat jawabannya, dan itu
-bukan estimasi kinerja pada data baru.
-
-Keluaran:
-  - data/evaluation_v5.json
-  - data/test_probs_v5_ensemble.npy
-
-Usage:
-    python scripts/evaluate_v5_ensemble.py
-"""
-
 from __future__ import annotations
 
 import json
@@ -29,7 +11,6 @@ import numpy as np
 import torch
 
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -59,21 +40,13 @@ def confusion(y: np.ndarray, pred: np.ndarray) -> dict:
 
 
 def pilih_ambang_seimbang(probs: np.ndarray, y: np.ndarray) -> float:
-    """
-    Ambang yang meminimalkan FP + FN.
-
-    Dicari dengan menyisir seluruh nilai probabilitas unik yang ada, bukan grid
-    seragam: seluruh kesalahan menumpuk di pita sempit, sehingga grid kasar
-    melewatkan titik optimum.
-    """
     order = np.argsort(probs)
     p_sorted, y_sorted = probs[order], y[order].astype(np.int64)
     n_pos = int(y_sorted.sum())
-    # Pada tiap titik potong i: prediksi positif = elemen ke-i dan sesudahnya.
-    fn_kum = np.concatenate([[0], np.cumsum(y_sorted)])          # positif di bawah ambang
-    fp_kum = np.concatenate([[0], np.cumsum(1 - y_sorted)])      # negatif di bawah ambang
+    fn_kum = np.concatenate([[0], np.cumsum(y_sorted)])
+    fp_kum = np.concatenate([[0], np.cumsum(1 - y_sorted)])
     n_neg = len(y_sorted) - n_pos
-    total = fn_kum + (n_neg - fp_kum)                            # FN + FP
+    total = fn_kum + (n_neg - fp_kum)
     best = int(np.argmin(total))
     if best >= len(p_sorted):
         return float(p_sorted[-1]) + 1e-6
@@ -86,8 +59,6 @@ def main(paksa_cpu: bool = False) -> None:
     except (AttributeError, ValueError):
         pass
 
-    # --cpu dipakai saat training masih berjalan: inferensi graf penuh di GPU
-    # yang sama akan berebut VRAM 8 GB dan menjatuhkan salah satu proses.
     device = torch.device("cpu") if paksa_cpu else get_device()
     data = torch.load(C.DATA_V5_PATH, weights_only=False)
     tensors = {k: getattr(data, k).to(device) for k in ("x", "edge_index", "edge_attr", "edge_cat")}
@@ -138,7 +109,6 @@ def main(paksa_cpu: bool = False) -> None:
     print(f"    test       : FP {cm['fp']:>4}  FN {cm['fn']:>4}  total {cm['fp']+cm['fn']:>4}")
     print(f"    FPR {cm['fpr']*100:.4f}%  FNR {cm['fnr']*100:.4f}%  F1 {cm['f1']:.4f}")
 
-    # Pembanding v4 pada titik operasi seimbang yang sama-sama dipilih di validation
     pembanding = {}
     v4_probs = C.resolve("test_probs_v4.npy")
     if os.path.exists(v4_probs):

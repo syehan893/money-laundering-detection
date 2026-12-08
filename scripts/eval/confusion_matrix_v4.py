@@ -1,19 +1,3 @@
-"""
-scripts/confusion_matrix_v4.py — Gambar hasil evaluasi model v4
-==================================================================
-Menghasilkan gambar siap pakai untuk naskah skripsi berdasarkan model dan data
-terbaru (dataset v4: lima pola sesuai definisi BAB II, atribut realistis).
-
-Keluaran:
-  - docs/images/confusion_matrix_v4.png       confusion matrix + metrik
-  - docs/images/recall_per_pola_v4.png        recall tiap pola
-  - docs/images/tradeoff_fpr_fnr_v4.png       kurva trade-off FPR vs FNR
-  - data/evaluation_v4.json                   seluruh angka dalam bentuk JSON
-
-Usage:
-    python scripts/confusion_matrix_v4.py
-"""
-
 from __future__ import annotations
 
 import json
@@ -27,7 +11,6 @@ import numpy as np
 import pandas as pd
 
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -46,7 +29,6 @@ from matplotlib.colors import LinearSegmentedColormap
 
 import backend.config as C
 
-# Palet mengikuti skill dataviz: ramp biru sekuensial + slot kategorikal
 SEQ_BLUE = ["#fcfcfb", "#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#104281"]
 SERIES_1 = "#2a78d6"
 SERIES_2 = "#eb6834"
@@ -68,7 +50,6 @@ POLA_LABEL = {
 
 
 def _id(n) -> str:
-    """Pemisah ribuan gaya Indonesia."""
     return f"{int(n):,}".replace(",", ".")
 
 
@@ -77,7 +58,6 @@ def _pct(x: float, digits: int = 2) -> str:
 
 
 def load() -> tuple:
-    """Muat probabilitas uji, label, dan metrik model v4."""
     probs_path = C.resolve("test_probs_v4.npy")
     for path in (probs_path, C.METRICS_V4_PATH, C.TEST_CSV_V4_PATH):
         if not os.path.exists(path):
@@ -91,10 +71,7 @@ def load() -> tuple:
 
 
 def draw_confusion(cm: dict, rates: dict, threshold: float, n_total: int) -> None:
-    """Confusion matrix 2x2 dengan metrik turunannya."""
     counts = np.array([[cm["tn"], cm["fp"]], [cm["fn"], cm["tp"]]], dtype=float)
-    # Warna dinormalisasi per baris; tanpa itu sel FP/FN yang bernilai ratusan
-    # tidak akan terlihat di samping TN yang bernilai ratusan ribu.
     row_rate = counts / counts.sum(axis=1, keepdims=True)
 
     fig = plt.figure(figsize=(11.5, 5.4), facecolor=SURFACE)
@@ -122,7 +99,6 @@ def draw_confusion(cm: dict, rates: dict, threshold: float, n_total: int) -> Non
         spine.set_visible(False)
     ax.tick_params(length=0, colors=INK_SOFT)
 
-    # Panel metrik
     ax_txt.axis("off")
     rows = [
         ("Precision", f"{rates['precision']:.4f}".replace(".", ",")),
@@ -156,7 +132,6 @@ def draw_confusion(cm: dict, rates: dict, threshold: float, n_total: int) -> Non
 
 
 def draw_recall_per_pattern(per_pattern: list) -> None:
-    """Recall tiap pola, diurutkan dari tertinggi."""
     rows = sorted(per_pattern, key=lambda r: -r["recall"])
     labels = [POLA_LABEL.get(r["pola"], r["pola"]) for r in rows]
     values = [r["recall"] * 100 for r in rows]
@@ -170,7 +145,6 @@ def draw_recall_per_pattern(per_pattern: list) -> None:
     for i, r in enumerate(rows):
         text = f"{r['recall']*100:.1f}%".replace(".", ",")
         detail = f"({_id(r['terdeteksi'])} dari {_id(r['jumlah'])})"
-        # Label ditaruh di dalam bar bila muat, agar tidak terpotong tepi kanan
         if values[i] > 55:
             ax.text(values[i] - 1.5, i, f"{text}  {detail}", va="center", ha="right",
                     fontsize=10.5, color="#ffffff", fontweight="bold")
@@ -205,7 +179,6 @@ def draw_recall_per_pattern(per_pattern: list) -> None:
 
 
 def draw_tradeoff(curve: list) -> None:
-    """Kurva trade-off: FNR sebagai fungsi anggaran FPR."""
     fpr = [c["fpr"] * 100 for c in curve]
     fnr = [c["fnr"] * 100 for c in curve]
 
@@ -308,7 +281,6 @@ def main() -> None:
                    "hyperparameter": metrics.get("hyperparameters")},
                   f, indent=2, ensure_ascii=False)
 
-    # ── Ringkasan terminal ──
     print("=" * 72)
     print("  Evaluasi Model v4 — Data Uji")
     print("=" * 72)

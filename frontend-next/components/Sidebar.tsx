@@ -8,7 +8,7 @@ import { api, type HealthResponse } from '@/lib/api'
 const LINKS = [
   { href: '/', label: 'Dashboard' },
   { href: '/production-test', label: 'Uji Produksi' },
-  { href: '/predict', label: 'Prediksi Transaksi' },
+  // { href: '/predict', label: 'Prediksi Transaksi' }, // disembunyikan
   { href: '/model', label: 'Performa Model' },
 ]
 

@@ -1,28 +1,3 @@
-"""
-scripts/eval/evaluate_ensemble_v6.py — Evaluasi ensemble beragam & pemilihan anggota
-=====================================================================================
-Menemukan seluruh anggota ensemble v5 yang tersedia, menjalankan masing-masing
-pada graf yang sama, lalu memilih kombinasi anggota terbaik **berdasarkan
-validation** dan melaporkan hasilnya pada test.
-
-Setiap anggota dapat memiliki hyperparameter berbeda (hidden_dim, dropout,
-fn_cost). Konfigurasinya dibaca dari berkas metrik masing-masing, bukan
-diasumsikan seragam -- memuat bobot dengan hidden_dim yang salah akan gagal
-diam-diam atau melempar galat bentuk tensor.
-
-Pemilihan kombinasi dilakukan di validation. Memilih kombinasi terbaik di test
-sama saja dengan menyetel model pada data uji, dan angkanya tidak lagi menjadi
-estimasi kinerja pada data baru.
-
-Keluaran:
-  - data/results/evaluation_v6.json
-  - data/results/test_probs_v6_ensemble.npy
-
-Usage:
-    python scripts/eval/evaluate_ensemble_v6.py
-    python scripts/eval/evaluate_ensemble_v6.py --cpu
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -40,7 +15,6 @@ import torch
 
 
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -73,7 +47,6 @@ def confusion(y: np.ndarray, pred: np.ndarray) -> dict:
 
 
 def pilih_ambang_seimbang(probs: np.ndarray, y: np.ndarray) -> float:
-    """Ambang yang meminimalkan FP + FN, disisir pada seluruh nilai unik."""
     order = np.argsort(probs)
     p_sorted, y_sorted = probs[order], y[order].astype(np.int64)
     n_pos = int(y_sorted.sum())
@@ -86,7 +59,6 @@ def pilih_ambang_seimbang(probs: np.ndarray, y: np.ndarray) -> float:
 
 
 def temukan_anggota() -> list:
-    """Semua bobot model v5 beserta berkas metriknya."""
     pola = os.path.join(C.DATA_DIR, "models", "best_model_v5*.pt")
     anggota = []
     for mp in sorted(glob.glob(pola)):
@@ -127,7 +99,6 @@ def main() -> None:
             continue
         with open(a["metrics"], encoding="utf-8") as f:
             hp = json.load(f).get("hyperparameters", {})
-        # hidden_dim dan dropout dibaca per anggota; anggota "wide" memakai 96
         model = EdgeGATModelV2(
             node_feat_dim=C.NODE_FEAT_DIM_V2, edge_numeric_dim=C.EDGE_NUMERIC_DIM_V5,
             cat_cardinalities=cards, hidden_dim=hp.get("hidden_dim", C.HIDDEN_DIM_V2),
@@ -161,7 +132,6 @@ def main() -> None:
         print("\nAnggota kurang dari dua; ensemble tidak dibentuk.")
         return
 
-    # ── Pilih kombinasi terbaik DI VALIDATION ──
     nama_semua = list(probs)
     print("\n" + "=" * 78)
     print("  Pemilihan kombinasi (dinilai di validation, bukan di test)")

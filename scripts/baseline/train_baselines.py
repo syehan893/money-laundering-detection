@@ -1,46 +1,3 @@
-"""
-scripts/baseline/train_baselines.py — Dua metode pembanding: Random Forest & XGBoost
-=====================================================================================
-Melatih dua model klasik pada **data, fitur, split, dan protokol ambang yang persis
-sama** dengan GAT v5, agar selisih angkanya benar-benar mengukur sumbangan
-pendekatan graf dan bukan perbedaan perlakuan data.
-
-Apa yang disamakan
-------------------
-  Fitur      : 58 numerik + 5 kategorikal, diambil langsung dari processed_data_v5.pt
-               -- tensor yang sama persis yang dibaca GAT, bukan dihitung ulang.
-  Split      : train_mask / val_mask / test_mask dari graf yang sama (temporal).
-  Ambang     : dipilih di validation dengan kriteria minimum FP+FN, lalu
-               diterapkan apa adanya ke test. Sama seperti evaluate_v5_ensemble.py.
-  Evaluasi   : confusion matrix tingkat transaksi dan tingkat akun.
-
-Apa yang berbeda -- dan itulah yang diukur
--------------------------------------------
-GAT meneruskan pesan antar simpul: skor sebuah transaksi ikut dipengaruhi
-tetangga kedua akunnya. Random Forest dan XGBoost memperlakukan tiap transaksi
-sebagai baris yang berdiri sendiri.
-
-Perlu dicatat saat membaca hasilnya: ke-58 fitur itu SUDAH memuat ringkasan
-struktur graf (motif, penutupan siklus, derajat, velocity tetangga). Jadi
-pembanding di sini bukan "dengan graf" lawan "tanpa graf sama sekali",
-melainkan "message passing" lawan "ringkasan graf sebagai kolom tabel".
-Ini justru perbandingan yang paling ketat: keunggulan yang tersisa hanya bisa
-berasal dari message passing itu sendiri.
-
-Keluaran
---------
-  logs/baseline_training.log
-  data/results/baseline_random_forest.json
-  data/results/baseline_xgboost.json
-  data/results/baseline_comparison.json
-  data/results/test_probs_random_forest.npy
-  data/results/test_probs_xgboost.npy
-
-Usage:
-    python scripts/baseline/train_baselines.py
-    python scripts/baseline/train_baselines.py --quick    # pohon lebih sedikit
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -58,7 +15,6 @@ import torch
 
 
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -82,9 +38,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-# ─── Metrik ───────────────────────────────────────────────────────────────────
 def confusion(y: np.ndarray, pred: np.ndarray) -> dict:
-    """Confusion matrix beserta metrik turunannya."""
     tp = int((pred & y).sum())
     fp = int((pred & ~y).sum())
     fn = int((~pred & y).sum())
@@ -99,12 +53,6 @@ def confusion(y: np.ndarray, pred: np.ndarray) -> dict:
 
 
 def pilih_ambang_seimbang(probs: np.ndarray, y: np.ndarray) -> float:
-    """
-    Ambang yang meminimalkan FP + FN, disisir pada seluruh nilai probabilitas unik.
-
-    Identik dengan yang dipakai GAT v5 di scripts/eval/evaluate_v5_ensemble.py --
-    membandingkan model dengan kriteria ambang yang berbeda tidak ada artinya.
-    """
     order = np.argsort(probs)
     p_sorted, y_sorted = probs[order], y[order].astype(np.int64)
     n_pos = int(y_sorted.sum())
@@ -116,17 +64,12 @@ def pilih_ambang_seimbang(probs: np.ndarray, y: np.ndarray) -> float:
     return float(p_sorted[best]) if best < len(p_sorted) else float(p_sorted[-1]) + 1e-6
 
 
-# ─── Data ─────────────────────────────────────────────────────────────────────
 def muat_fitur():
-    """Ambil matriks fitur datar dari graf v5 -- tensor yang sama yang dibaca GAT."""
     logger.info("Memuat processed_data_v5.pt ...")
     data = torch.load(C.DATA_V5_PATH, weights_only=False)
 
-    numerik = data.edge_attr.numpy().astype(np.float32)          # (E, 58)
-    kategorikal = data.edge_cat.numpy().astype(np.float32)       # (E, 5)
-    # Kode kategorikal dipakai apa adanya: model pohon memecah pada nilai ordinal
-    # tanpa mengasumsikan urutannya bermakna, sehingga one-hot tidak diperlukan
-    # dan hanya akan menggelembungkan 63 kolom menjadi ratusan.
+    numerik = data.edge_attr.numpy().astype(np.float32)
+    kategorikal = data.edge_cat.numpy().astype(np.float32)
     X = np.hstack([numerik, kategorikal])
     y = data.y.numpy().astype(bool)
 
@@ -139,7 +82,6 @@ def muat_fitur():
     return X, y, masks
 
 
-# ─── Model ────────────────────────────────────────────────────────────────────
 def latih_random_forest(X, y, masks, quick: bool):
     from sklearn.ensemble import RandomForestClassifier
 
@@ -148,8 +90,6 @@ def latih_random_forest(X, y, masks, quick: bool):
                 f"class_weight balanced_subsample")
     model = RandomForestClassifier(
         n_estimators=n_tree, max_depth=None, min_samples_leaf=2,
-        # Kelas laundering hanya 14,2%; tanpa pembobotan model condong ke kelas
-        # mayoritas -- persis yang dicegah focal loss pada GAT.
         class_weight="balanced_subsample",
         n_jobs=-1, random_state=C.SEED, verbose=0,
     )
@@ -182,7 +122,6 @@ def latih_xgboost(X, y, masks, quick: bool):
     return model
 
 
-# ─── Evaluasi ─────────────────────────────────────────────────────────────────
 def evaluasi(nama: str, model, X, y, masks) -> dict:
     probs = model.predict_proba(X)[:, 1]
     thr = pilih_ambang_seimbang(probs[masks["val"]], y[masks["val"]])
@@ -197,8 +136,6 @@ def evaluasi(nama: str, model, X, y, masks) -> dict:
 
     slug = nama.lower().replace(" ", "_")
     np.save(C.resolve(f"test_probs_{slug}.npy"), probs[masks["test"]])
-    # Probabilitas seluruh graf disimpan juga: perbandingan pada titik operasi
-    # yang disamakan harus dilakukan di validation, bukan di test.
     np.save(C.resolve(f"probs_{slug}_full.npy"), probs)
     hasil = {
         "metode": nama, "threshold": thr, "threshold_dipilih_pada": "validation",
@@ -235,7 +172,6 @@ def main() -> None:
     hasil["XGBoost"] = evaluasi(
         "XGBoost", latih_xgboost(X, y, masks, args.quick), X, y, masks)
 
-    # Sertakan GAT v5 sebagai acuan
     try:
         with open(C.resolve("evaluation_v5.json"), encoding="utf-8") as f:
             v5 = json.load(f)

@@ -1,19 +1,3 @@
-"""
-scripts/diagnosa_v5.py — Verifikasi apakah dua akar kegagalan v4 tertutup di v5
-===============================================================================
-Menjalankan kembali diagnosis yang dipakai untuk merancang v5, pada model v5,
-sehingga perbaikannya dapat dinilai pada ukuran yang sama.
-
-Dua akar kegagalan v4:
-  1. Prior kategorikal mendominasi saat graf tidak informatif -- Payment_type
-     "Cash Deposit" menyumbang 323 dari 480 FP (FPR 3,24%, 28x rata-rata).
-  2. Model nyaris buta pada akun berderajat rendah -- FNR 96,3% pada derajat < 10
-     berbanding 0,030% pada derajat >= 80.
-
-Usage:
-    python scripts/diagnosa_v5.py
-"""
-
 from __future__ import annotations
 
 import json
@@ -27,7 +11,6 @@ import numpy as np
 import pandas as pd
 
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -43,7 +26,6 @@ import backend.config as C
 
 
 def muat(versi: str):
-    """Kembalikan (dataframe test dengan kolom p, ambang) untuk sebuah versi."""
     if versi == "v4":
         probs = np.load(C.resolve("test_probs_v4.npy"))
         thr = json.load(open(C.resolve("evaluation_v4.json"), encoding="utf-8"))["threshold"]

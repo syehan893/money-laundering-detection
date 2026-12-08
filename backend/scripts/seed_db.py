@@ -1,16 +1,3 @@
-"""
-seed_db.py — Populate MongoDB from Processed Data (Legacy)
-====================================================
-Loads CSV, runs model inference on all edges, and batch-inserts
-accounts + transactions + metrics into MongoDB.
-
-NOTE: This is now a legacy script. The main flow uses
-      train.py which auto-populates MongoDB after training.
-
-Usage:
-    python -m backend.scripts.seed_db
-"""
-
 import asyncio
 import json
 import os
@@ -24,7 +11,6 @@ import pandas as pd
 import torch
 from motor.motor_asyncio import AsyncIOMotorClient
 
-# Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from backend.ml.legacy.model import EdgeGATModel, get_risk_category
@@ -35,7 +21,7 @@ MONGO_URL = os.getenv(
     "mongodb+srv://syehanart:bSmsqyodB8crjqkv@cluster0.yo9ng.mongodb.net/?appName=Cluster0&tls=true&tlsInsecure=true",
 )
 DB_NAME = os.getenv("MONGO_DB", "aml_detection")
-BATCH_SIZE = 5000  # Insert batch size
+BATCH_SIZE = 5000
 
 
 async def seed():
@@ -43,14 +29,12 @@ async def seed():
     print("║  AML Detection — MongoDB Seeder                         ║")
     print("╚══════════════════════════════════════════════════════════╝\n")
 
-    # ── Connect ──
     print("[1/6] Connecting to MongoDB ...")
     client = AsyncIOMotorClient(MONGO_URL)
     db = client[DB_NAME]
     info = await client.server_info()
     print(f"  ✓ Connected (MongoDB v{info.get('version', '?')})")
 
-    # ── Load data ──
     print("\n[2/6] Loading data ...")
     df = pd.read_csv(CSV_PATH)
     df["Datetime"] = pd.to_datetime(
@@ -67,7 +51,6 @@ async def seed():
     node_map = artifacts["node_map"]
     node_map_inv = {v: k for k, v in node_map.items()}
 
-    # ── Run model inference ──
     print("\n[3/6] Running model inference on all edges ...")
     model = EdgeGATModel(node_feat_dim=7, edge_feat_dim=8, hidden_dim=64, num_heads=4, dropout=0.0)
     model.load_state_dict(torch.load(MODEL_PATH, map_location="cpu", weights_only=True))
@@ -78,7 +61,6 @@ async def seed():
     preds_np = preds.cpu().numpy()
     print(f"  ✓ Predictions: {len(preds_np):,} edges")
 
-    # ── Align predictions with CSV rows ──
     df_sorted = df.copy()
     df_sorted["_sort_dt"] = pd.to_datetime(
         df_sorted["Date"].astype(str) + " " + df_sorted["Time"].astype(str),
@@ -101,7 +83,6 @@ async def seed():
 
     print(f"  ✓ Aligned {len(df_sorted):,} transactions with predictions")
 
-    # ── Build account profiles ──
     print("\n[4/6] Building account profiles ...")
     accounts = {}
 
@@ -171,7 +152,6 @@ async def seed():
     for cat, cnt in cat_counts.items():
         print(f"    {cat}: {cnt:,}")
 
-    # ── Insert into MongoDB ──
     print("\n[5/6] Inserting into MongoDB ...")
 
     await db.accounts.drop()
@@ -219,7 +199,6 @@ async def seed():
     await db.model_metrics.insert_one(metrics)
     print(f"  ✓ model_metrics inserted")
 
-    # ── Create indexes ──
     print("\n[6/6] Creating indexes ...")
     await db.accounts.create_index("account_id", unique=True)
     await db.accounts.create_index("risk_category")

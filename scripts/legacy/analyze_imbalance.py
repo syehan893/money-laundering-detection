@@ -1,17 +1,3 @@
-"""
-analyze_imbalance.py — Summary Ketidakseimbangan Data AML
-==========================================================
-
-Script standalone untuk menghitung dan menvisualisasikan
-class imbalance pada dataset AML. Dapat dijalankan langsung:
-
-    python analyze_imbalance.py
-
-Output:
-    - Tabel summary di terminal
-    - Visualisasi disimpan sebagai: aml_imbalance_summary.png
-"""
-
 import os
 import sys
 import json
@@ -23,7 +9,6 @@ import matplotlib.pyplot as plt
 
 
 def load_data():
-    """Load data dari processed_data.pt jika tersedia, fallback ke CSV."""
     pt_path = os.path.join(os.path.dirname(__file__), "data", "processed_data.pt")
     csv_train = os.path.join(os.path.dirname(__file__), "data", "train.csv")
     csv_test = os.path.join(os.path.dirname(__file__), "data", "test.csv")
@@ -37,7 +22,6 @@ def load_data():
         except Exception as e:
             print(f"[WARN] Gagal load .pt: {e}, mencoba CSV...")
 
-    # Fallback ke CSV
     if os.path.exists(csv_train) and os.path.exists(csv_test):
         import pandas as pd
         train = pd.read_csv(csv_train)
@@ -51,7 +35,6 @@ def load_data():
 
 
 def compute_metrics(y):
-    """Hitung semua metric imbalance."""
     total = len(y)
     normal = int((y == 0).sum())
     laundering = int((y == 1).sum())
@@ -71,7 +54,6 @@ def compute_metrics(y):
 
 
 def print_summary(m):
-    """Tampilkan tabel summary di terminal."""
     print("\n" + "=" * 60)
     print("  CLASS IMBALANCE SUMMARY — AML DETECTION")
     print("=" * 60)
@@ -89,11 +71,9 @@ def print_summary(m):
 
 
 def plot_summary(m, output_path="aml_imbalance_summary.png"):
-    """Generate visualisasi summary dan simpan ke file."""
     fig = plt.figure(figsize=(14, 5))
     gs = fig.add_gridspec(1, 3, wspace=0.35)
 
-    # --- Subplot 1: Pie Chart ---
     ax1 = fig.add_subplot(gs[0, 0])
     sizes = [m["normal"], m["laundering"]]
     labels = [f"Normal\n{m['normal']:,}\n({m['pct_normal']:.1f}%)",
@@ -105,7 +85,6 @@ def plot_summary(m, output_path="aml_imbalance_summary.png"):
             autopct="", startangle=90, textprops={"fontsize": 10})
     ax1.set_title("Distribusi Kelas", fontsize=12, fontweight="bold")
 
-    # --- Subplot 2: Bar Chart ---
     ax2 = fig.add_subplot(gs[0, 1])
     bars = ax2.bar(["Normal", "Laundering"], sizes, color=colors, edgecolor="black", linewidth=0.5)
     ax2.set_ylabel("Jumlah Transaksi", fontsize=11)
@@ -119,14 +98,11 @@ def plot_summary(m, output_path="aml_imbalance_summary.png"):
                      xytext=(0, 3), textcoords="offset points",
                      ha="center", va="bottom", fontsize=11, fontweight="bold")
 
-    # --- Subplot 3: Ratio Visualization ---
     ax3 = fig.add_subplot(gs[0, 2])
     ratio = m["ratio"]
-    # Visualisasi: untuk setiap 1 laundering, berapa normal
     visual_normal = int(round(ratio))
     visual_laundering = 1
 
-    # Buat stacked bar yang merepresentasikan ratio
     ax3.barh(["Ratio"], [visual_normal], color="#3498db", edgecolor="black", label="Normal")
     ax3.barh(["Ratio"], [visual_laundering], left=[visual_normal],
              color="#e74c3c", edgecolor="black", label="Laundering")
@@ -137,7 +113,6 @@ def plot_summary(m, output_path="aml_imbalance_summary.png"):
     ax3.set_xticks([])
     ax3.set_yticks([])
 
-    # Annotate
     ax3.text(visual_normal / 2, 0, f"{visual_normal}x", ha="center", va="center",
              fontsize=14, fontweight="bold", color="white")
     ax3.text(visual_normal + 0.5, 0, "1x", ha="center", va="center",
@@ -151,7 +126,6 @@ def plot_summary(m, output_path="aml_imbalance_summary.png"):
 
 
 def compare_with_splits():
-    """Opsional: tampilkan perbandingan per split jika processed_data.pt tersedia."""
     pt_path = os.path.join(os.path.dirname(__file__), "data", "processed_data.pt")
     if not os.path.exists(pt_path):
         return

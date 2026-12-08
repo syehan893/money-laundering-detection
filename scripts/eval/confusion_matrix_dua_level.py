@@ -1,30 +1,3 @@
-"""
-scripts/confusion_matrix_dua_level.py — Confusion matrix tingkat transaksi & akun
-===================================================================================
-Model mengklasifikasikan **transaksi** (edge pada graf), sehingga confusion matrix
-utamanya bersatuan transaksi. Namun analis AML bekerja pada tingkat **akun**:
-yang diinvestigasi adalah rekeningnya, bukan satu transaksi terpisah.
-
-Skrip ini menyajikan keduanya berdampingan agar perbedaannya jelas.
-
-Aturan agregasi ke tingkat akun
---------------------------------
-  Label sebenarnya : akun dianggap terlibat pencucian uang bila ikut serta dalam
-                     minimal satu transaksi berlabel laundering.
-  Prediksi model   : akun ditandai bila minimal satu transaksinya ditandai model.
-
-Aturan "minimal satu" dipilih karena sesuai cara kerja sistem peringatan AML —
-satu transaksi mencurigakan sudah cukup memunculkan alert atas rekening tersebut.
-Sensitivitas terhadap aturan lain (minimal dua, minimal tiga) ikut dilaporkan.
-
-Keluaran:
-  - docs/images/confusion_matrix_dua_level.png
-  - data/evaluation_dua_level.json
-
-Usage:
-    python scripts/confusion_matrix_dua_level.py
-"""
-
 from __future__ import annotations
 
 import json
@@ -38,7 +11,6 @@ import numpy as np
 import pandas as pd
 
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -62,7 +34,6 @@ INK = "#0b0b0b"
 INK_SOFT = "#52514e"
 SURFACE = "#fcfcfb"
 
-# Versi dipilih lewat --version; v5 memakai probabilitas ensemble.
 SUMBER = {
     "v4": {"probs": "test_probs_v4.npy", "eval": "evaluation_v4.json",
            "img": "confusion_matrix_dua_level.png", "json": "evaluation_dua_level.json"},
@@ -72,7 +43,6 @@ SUMBER = {
 
 
 def _id(n) -> str:
-    """Pemisah ribuan gaya Indonesia."""
     return f"{int(n):,}".replace(",", ".")
 
 
@@ -85,7 +55,6 @@ def _dec(x: float, digits: int = 4) -> str:
 
 
 def confusion(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
-    """Confusion matrix beserta metrik turunannya."""
     tp = int((y_pred & y_true).sum())
     fp = int((y_pred & ~y_true).sum())
     fn = int((~y_pred & y_true).sum())
@@ -104,10 +73,7 @@ def confusion(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
 
 
 def draw_panel(ax_cm, ax_txt, cm: dict, title: str, subtitle: str, unit: str) -> None:
-    """Satu panel: confusion matrix + daftar metrik di bawahnya."""
     counts = np.array([[cm["tn"], cm["fp"]], [cm["fn"], cm["tp"]]], dtype=float)
-    # Warna dinormalisasi per baris; tanpa itu sel FP/FN tidak terlihat
-    # di samping TN yang bernilai ratusan ribu.
     rate = counts / counts.sum(axis=1, keepdims=True)
 
     cmap = LinearSegmentedColormap.from_list("seq_blue", SEQ_BLUE)
@@ -123,8 +89,6 @@ def draw_panel(ax_cm, ax_txt, cm: dict, title: str, subtitle: str, unit: str) ->
 
     ax_cm.set_xticks([0, 1], [f"Prediksi\nNormal", f"Prediksi\nLaundering"], fontsize=10)
     ax_cm.set_yticks([0, 1], [f"Aktual\nNormal", f"Aktual\nLaundering"], fontsize=10)
-    # Judul panel di atas, penjelasannya tepat di bawahnya agar tidak
-    # berdesakan dengan subjudul gambar
     ax_cm.set_title(title, fontsize=13.5, fontweight="bold", color=INK, pad=30)
     ax_cm.text(0.5, 1.055, subtitle, transform=ax_cm.transAxes, ha="center",
                fontsize=10.5, color=INK_SOFT)
@@ -169,12 +133,9 @@ def main(versi: str = "v4") -> None:
                        usecols=["Sender_account", "Receiver_account", "Is_laundering"])
     test["flag"] = (probs >= threshold).astype(int)
 
-    # ── Tingkat transaksi ──
     cm_tx = confusion(test["Is_laundering"].values.astype(bool),
                       test["flag"].values.astype(bool))
 
-    # ── Tingkat akun ──
-    # Tiap transaksi menyumbang ke dua akun: pengirim dan penerima.
     long = pd.concat([
         test[["Sender_account", "Is_laundering", "flag"]].rename(
             columns={"Sender_account": "akun"}),
@@ -187,14 +148,12 @@ def main(versi: str = "v4") -> None:
     y_akun = (per_akun["n_laundering"] > 0).values
     cm_akun = confusion(y_akun, (per_akun["n_flag"] >= 1).values)
 
-    # Sensitivitas aturan agregasi
     sensitivitas = []
     for k in (1, 2, 3):
         c = confusion(y_akun, (per_akun["n_flag"] >= k).values)
         c["aturan"] = f"minimal {k} transaksi ditandai"
         sensitivitas.append(c)
 
-    # ── Gambar ──
     fig = plt.figure(figsize=(13.5, 6.6), facecolor=SURFACE)
     gs = fig.add_gridspec(2, 2, height_ratios=[2.5, 1], hspace=0.30, wspace=0.22)
     panels = [
@@ -226,7 +185,6 @@ def main(versi: str = "v4") -> None:
                    "tingkat_akun": cm_akun, "sensitivitas_aturan": sensitivitas},
                   f, indent=2, ensure_ascii=False)
 
-    # ── Ringkasan terminal ──
     print("=" * 74)
     print("  Confusion Matrix — Dua Satuan Analisis")
     print("=" * 74)

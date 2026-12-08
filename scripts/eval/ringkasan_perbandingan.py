@@ -1,31 +1,3 @@
-"""
-scripts/eval/ringkasan_perbandingan.py — Perbandingan pada titik operasi yang disamakan
-========================================================================================
-Membandingkan GAT, XGBoost, dan Random Forest secara adil.
-
-Masalah dengan membandingkan titik operasi masing-masing
----------------------------------------------------------
-GAT pada titik seimbangnya mencatat FP 62 / FN 80; XGBoost mencatat FP 53 / FN 95.
-Menyimpulkan "XGBoost lebih baik pada false positive" dari dua angka itu keliru,
-karena keduanya berdiri di tempat yang berbeda pada kurva trade-off masing-masing.
-Setiap model dapat menukar FP dengan FN hanya dengan menggeser ambangnya.
-
-Cara yang benar
----------------
-1. **Kurva trade-off penuh.** Untuk setiap jumlah FP yang mungkin, berapa FN yang
-   dihasilkan tiap model. Ini tidak bergantung pada pilihan ambang sama sekali.
-2. **Titik yang disamakan di validation.** Ambang GAT digeser sampai FN-nya di
-   validation menyamai FN XGBoost di validation, lalu keduanya dilaporkan di test.
-   Penyamaan dilakukan di validation supaya test tetap tidak tersentuh.
-
-Keluaran:
-  - data/results/ringkasan_perbandingan.json
-  - docs/images/kurva_tradeoff_metode.png
-
-Usage:
-    python scripts/eval/ringkasan_perbandingan.py
-"""
-
 from __future__ import annotations
 
 import json
@@ -40,7 +12,6 @@ import torch
 
 
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -66,7 +37,6 @@ IMG = os.path.join(PROJECT_ROOT, "docs", "images", "kurva_tradeoff_metode.png")
 
 
 def kurva(p: np.ndarray, y: np.ndarray):
-    """Pasangan (FP, FN) menyusuri seluruh ambang, dari ambang tertinggi ke terendah."""
     order = np.argsort(-p)
     ys = y[order]
     fp = np.cumsum(~ys)
@@ -81,7 +51,6 @@ def fn_pada_fp(p: np.ndarray, y: np.ndarray, target_fp: int) -> int:
 
 
 def ambang_untuk_fn(p: np.ndarray, y: np.ndarray, target_fn: int) -> float:
-    """Ambang tertinggi yang masih menghasilkan FN <= target."""
     order = np.argsort(-p)
     ys, ps = y[order], p[order]
     fn = int(y.sum()) - np.cumsum(ys)
@@ -134,7 +103,6 @@ def main() -> None:
     print("\n" + "=" * 84)
     print("  2. Titik disamakan DI VALIDATION, dilaporkan DI TEST")
     print("=" * 84)
-    # Acuan: titik seimbang XGBoost di validation
     with open(C.resolve("baseline_xgboost.json"), encoding="utf-8") as f:
         thr_x = json.load(f)["threshold"]
     cm_x_val = confusion(y[val_m], P["XGBoost"][val_m] >= thr_x)
@@ -145,7 +113,6 @@ def main() -> None:
         if nama == "XGBoost":
             thr = thr_x
         else:
-            # Geser ambang sampai FN di validation menyamai FN XGBoost di validation
             thr = ambang_untuk_fn(P[nama][val_m], y[val_m], cm_x_val["fn"])
         cmv = confusion(y[val_m], P[nama][val_m] >= thr)
         cmt = confusion(y[test_m], P[nama][test_m] >= thr)
@@ -164,10 +131,6 @@ def main() -> None:
           f"dan FN {g['fn']} berbanding {x['fn']} "
           f"({'unggul' if g['fn'] < x['fn'] else 'tidak unggul'}).")
 
-    # ── Gambar kurva ──
-    # Dibatasi pada wilayah operasi yang relevan. Pada rentang penuh seluruh
-    # kurva menumpuk di dasar sumbu dan selisih antar-metode tidak terbaca:
-    # FN melonjak ke ribuan begitu FP ditekan di bawah 30.
     fig, ax = plt.subplots(figsize=(9.5, 6.0), facecolor=SURFACE)
     for nama, p in P.items():
         fp, fn = kurva(p[test_m], y[test_m])

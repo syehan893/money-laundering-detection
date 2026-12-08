@@ -1,28 +1,3 @@
-"""
-train_v2.py — Training GAT v2 dengan type-aware sampling
-==========================================================
-Perbaikan utama terhadap `train.py` (v1):
-
-1. **Type-aware balanced sampling.** v1 memperlakukan seluruh 69.036 positif
-   secara seragam, sehingga 433 contoh laundering SAML-D asli hanya menempati
-   0,63% slot positif dan praktis tidak mempengaruhi gradien. v2 menjatah
-   `RARE_POSITIVE_BATCH_RATIO` (35%) slot positif khusus untuk tipologi langka.
-
-2. **Bobot loss per sampel.** Positif langka mendapat pengali
-   `RARE_POSITIVE_LOSS_WEIGHT` di atas cost-sensitive focal loss.
-
-3. **Seleksi model berbasis anggaran FPR.** Alih-alih skor constraint v1,
-   model dipilih berdasarkan "berapa banyak laundering yang tertangkap bila
-   kita hanya boleh salah menandai 0,1% transaksi normal" — tujuan operasional
-   yang sebenarnya. Recall tipologi langka dilaporkan terpisah tiap epoch.
-
-Catatan: `Laundering_type` dipakai SEMATA untuk bobot sampling/loss saat
-training. Ia tidak pernah masuk sebagai fitur input model.
-
-Usage:
-    python -m backend.ml.train
-"""
-
 import gc
 import json
 import logging
@@ -117,27 +92,15 @@ logger = logging.getLogger(__name__)
 
 torch.set_num_threads(4)
 
-# Dataset aktif dipilih lewat --version. v3 memakai dataset yang seluruh
-# tipologinya sudah terwakili (lihat backend/scripts/generate_missing_patterns.py).
 PATHS = {
     "v2": {"graph": DATA_V2_PATH, "artifacts": ENCODERS_V2_PATH,
            "model": MODEL_V2_PATH, "metrics": METRICS_V2_PATH, "probs": "test_probs_v2.npy"},
-    # Graf v3 berisi 1,67 juta edge (37% lebih besar dari v2). Attention layer
-    # pertama menyimpan buffer sebesar edge x head x hidden_dim, sehingga jumlah
-    # head diturunkan menjadi 2 agar tetap muat di VRAM 8 GB.
     "v3": {"graph": DATA_V3_PATH, "artifacts": ENCODERS_V3_PATH,
            "model": MODEL_V3_PATH, "metrics": METRICS_V3_PATH, "probs": "test_probs_v3.npy",
            "num_heads": 2},
-    # v4: lima pola skripsi dengan atribut realistis, ditambah tiga teknik baru
-    # (fitur motif, atensi sadar-edge, multi-task). Head tetap 2 karena atensi
-    # sadar-edge menambah buffer sebesar edge x head x hidden_dim.
     "v4": {"graph": DATA_V4_PATH, "artifacts": ENCODERS_V4_PATH,
            "model": MODEL_V4_PATH, "metrics": METRICS_V4_PATH, "probs": "test_probs_v4.npy",
            "num_heads": 2, "edge_attention": True, "multitask": True},
-    # v5: data sama dengan v4, tetapi ditambah fitur ketersediaan konteks dan
-    # dropout embedding kategorikal -- keduanya menyasar kegagalan pada akun
-    # berderajat rendah. Dilatih beberapa kali dengan seed berbeda lalu
-    # probabilitasnya dirata-ratakan.
     "v5": {"graph": DATA_V5_PATH, "artifacts": ENCODERS_V5_PATH,
            "model": MODEL_V5_PATH, "metrics": METRICS_V5_PATH, "probs": "test_probs_v5.npy",
            "num_heads": 2, "edge_attention": True, "multitask": True,
@@ -146,7 +109,6 @@ PATHS = {
 }
 
 
-# ─── Sampling ─────────────────────────────────────────────────────────────────
 def build_type_aware_batch(
     pools: Dict[str, torch.Tensor],
     n_pos_slots: int,
@@ -154,19 +116,6 @@ def build_type_aware_batch(
     rare_ratio: float = 0.35,
     generator: Optional[torch.Generator] = None,
 ) -> torch.Tensor:
-    """
-    Susun indeks batch dengan jatah khusus untuk positif langka.
-
-    Args:
-        pools: Dict berisi indeks 'rare_pos', 'common_pos', dan 'neg' hasil
-            `build_index_pools` (dihitung sekali agar tidak diulang tiap step).
-        n_pos_slots: Jumlah slot positif dalam batch.
-        oversample_ratio: Jumlah negatif per satu slot positif.
-        rare_ratio: Porsi slot positif yang dijatahkan untuk positif langka.
-
-    Returns:
-        Tensor indeks edge yang sudah diacak.
-    """
     rare_pos = pools["rare_pos"]
     common_pos = pools["common_pos"]
     neg_all = pools["neg"]
@@ -174,7 +123,6 @@ def build_type_aware_batch(
     if len(rare_pos) == 0 and len(common_pos) == 0:
         return neg_all[torch.randperm(len(neg_all), generator=generator)[:10_000]]
 
-    # Bila kolam per tipologi tersedia, bagi slot positif sama rata antar tipologi
     by_type = pools.get("_by_type")
     if by_type:
         per_type = max(1, n_pos_slots // len(by_type))
@@ -192,7 +140,6 @@ def build_type_aware_batch(
 
     parts = []
     if n_rare_slots > 0:
-        # Sampling dengan pengembalian: 433 contoh mengisi ~24K slot
         pick = torch.randint(len(rare_pos), (n_rare_slots,), generator=generator)
         parts.append(rare_pos[pick])
     if n_common_slots > 0 and len(common_pos) > 0:
@@ -210,14 +157,6 @@ def build_index_pools(
     y: torch.Tensor, mask: torch.Tensor, is_rare: torch.Tensor,
     laundering_type: Optional[torch.Tensor] = None,
 ) -> Dict[str, torch.Tensor]:
-    """
-    Pisahkan indeks train menjadi kolam negatif dan kolam positif per tipologi.
-
-    Menyeimbangkan per tipologi, bukan sekadar langka/umum: pada dataset v3,
-    tipologi lemah seperti Cycle hanya menyumbang 4.000 dari 94.000 positif,
-    sehingga dengan sampling proporsional ia nyaris tidak pernah masuk batch.
-    Dengan porsi yang sama rata, tiap tipologi memperoleh perhatian setara.
-    """
     idx = mask.nonzero(as_tuple=True)[0]
     labels = y[idx]
     rare_sel = is_rare[idx]
@@ -235,7 +174,7 @@ def build_index_pools(
             members = pos_idx[types == t]
             if len(members) > 0:
                 by_type.append(members)
-        pools["_by_type"] = by_type  # type: ignore[assignment]
+        pools["_by_type"] = by_type
     return pools
 
 
@@ -246,13 +185,6 @@ def select_hard_examples(
     k_neg: int = 20_000,
     k_pos: int = 20_000,
 ) -> torch.Tensor:
-    """
-    Ambil contoh sulit sebagai **top-K**, bukan proporsi.
-
-    Versi sebelumnya mengambil 35% teratas (≈150.000 negatif), terlalu menyebar:
-    yang benar-benar menentukan letak threshold hanyalah beberapa ratus negatif
-    berskor tertinggi. Fokus top-K membuat gradien mengarah tepat ke sana.
-    """
     idx = mask.nonzero(as_tuple=True)[0]
     labels = y[idx].cpu().numpy()
     p = probs[idx].cpu().numpy()
@@ -265,7 +197,6 @@ def select_hard_examples(
         if len(scores) == 0:
             continue
         k = min(max(1, k), len(scores))
-        # positif tersulit = skor terendah; negatif tersulit = skor tertinggi
         order = np.argpartition(scores if is_pos else -scores, k - 1)[:k]
         parts.append(cand[torch.from_numpy(order)])
 
@@ -282,16 +213,6 @@ def budget_margin_loss(
     max_fpr: float,
     margin: float = 2.0,
 ) -> torch.Tensor:
-    """
-    Loss yang langsung mengoptimalkan "recall pada anggaran FPR tertentu".
-
-    Focal loss menilai tiap sampel sendiri-sendiri, sehingga positif yang sudah
-    berada di p≈0,93 hampir tidak menghasilkan gradien ((1-p)^gamma ≈ 0,005) —
-    padahal justru merekalah yang tertinggal tepat di bawah threshold. Loss ini
-    bersifat *relatif*: ia mengambil skor negatif pada batas anggaran FPR sebagai
-    acuan, lalu menghukum setiap positif yang belum berada `margin` di atasnya.
-    Gradiennya mendorong positif naik sekaligus menekan negatif batas itu turun.
-    """
     pos_mask = targets > 0.5
     neg_mask = ~pos_mask
     if pos_mask.sum() == 0 or neg_mask.sum() == 0:
@@ -308,7 +229,6 @@ def budget_margin_loss(
 
 
 def mix_hard(base: torch.Tensor, hard: torch.Tensor, ratio: float) -> torch.Tensor:
-    """Ganti sebagian indeks batch dengan contoh sulit."""
     if len(hard) == 0 or ratio <= 0:
         return base
     n_hard = min(int(len(base) * ratio), len(hard))
@@ -318,7 +238,6 @@ def mix_hard(base: torch.Tensor, hard: torch.Tensor, ratio: float) -> torch.Tens
     return mixed[torch.randperm(len(mixed))]
 
 
-# ─── Evaluasi ─────────────────────────────────────────────────────────────────
 @torch.no_grad()
 def infer_all_edges(
     model: EdgeGATModelV2,
@@ -326,7 +245,6 @@ def infer_all_edges(
     device: torch.device,
     use_amp: bool = True,
 ) -> torch.Tensor:
-    """Inferensi seluruh edge (chunked, tanpa gradien). Dipakai validasi + hard mining."""
     model.eval()
     with torch.amp.autocast("cuda", enabled=(use_amp and device.type == "cuda")):
         h = model.encode_nodes(
@@ -341,7 +259,6 @@ def infer_all_edges(
 def slice_by_mask(
     probs: torch.Tensor, data, mask: torch.Tensor
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Ambil (probs, labels, is_rare) untuk satu split."""
     m = mask.cpu().numpy()
     return probs.numpy()[m], data.y.numpy()[m], data.is_rare_positive.numpy()[m]
 
@@ -349,12 +266,6 @@ def slice_by_mask(
 def threshold_at_fpr_budget(
     probs: np.ndarray, labels: np.ndarray, max_fpr: float = 0.001
 ) -> Tuple[float, Dict]:
-    """
-    Cari threshold tertinggi yang masih memenuhi FPR <= max_fpr, lalu laporkan FNR di titik itu.
-
-    Ini menjawab pertanyaan operasional yang sebenarnya: "bila kita hanya boleh
-    salah menandai 0,1% transaksi normal, berapa banyak laundering yang lolos?"
-    """
     neg = np.sort(probs[labels == 0])[::-1]
     n_neg = len(neg)
     budget = int(n_neg * max_fpr)
@@ -382,7 +293,6 @@ def threshold_at_fpr_budget(
 
 
 def metrics_at(probs: np.ndarray, labels: np.ndarray, is_rare: np.ndarray, thr: float) -> Dict:
-    """Confusion matrix + rincian recall untuk kelompok sintetis vs langka."""
     pred = (probs >= thr).astype(int)
     tp = int(((pred == 1) & (labels == 1)).sum())
     tn = int(((pred == 0) & (labels == 0)).sum())
@@ -411,16 +321,7 @@ def metrics_at(probs: np.ndarray, labels: np.ndarray, is_rare: np.ndarray, thr: 
     }
 
 
-# ─── Main ─────────────────────────────────────────────────────────────────────
 def main(version: str = "v2", seed: int = None, override: Dict = None) -> Dict:
-    """
-    `override` menimpa hyperparameter untuk satu kali jalan.
-
-    Dipakai membangun ensemble beragam: anggota dengan konfigurasi berbeda
-    membuat kesalahan yang berbeda pula, sehingga rata-ratanya lebih kuat
-    daripada beberapa seed dengan konfigurasi identik. Kunci yang dikenali:
-    fn_cost, dropout, hidden_dim, label_smoothing, focal_alpha.
-    """
     paths = PATHS[version]
     seed = SEED if seed is None else seed
     ov = override or {}
@@ -441,7 +342,6 @@ def main(version: str = "v2", seed: int = None, override: Dict = None) -> Dict:
         logger.error(f"  {paths['graph']} tidak ditemukan. Jalankan data_pipeline_v2 lebih dulu.")
         return {}
 
-    # Tiap seed menulis ke berkasnya sendiri agar bisa dirata-ratakan nanti
     sufiks = hp_tag or (f"seed{seed}" if seed != SEED else "")
     if sufiks:
         paths = dict(paths)
@@ -462,7 +362,6 @@ def main(version: str = "v2", seed: int = None, override: Dict = None) -> Dict:
     artifacts = joblib.load(paths["artifacts"])
     cards = artifacts["cat_cardinalities"]
 
-    # Multi-task: jumlah kelas jenis pola (termasuk kelas Normal)
     use_edge_attn = paths.get("edge_attention", False) and USE_EDGE_ATTENTION
     use_mt = paths.get("multitask", False) and USE_MULTITASK and hasattr(data, "laundering_type")
     n_typologies = int(data.laundering_type.max()) + 1 if use_mt else 0
@@ -503,7 +402,6 @@ def main(version: str = "v2", seed: int = None, override: Dict = None) -> Dict:
     scheduler = optim.lr_scheduler.CosineAnnealingWarmRestarts(optimizer, T_0=25, T_mult=2, eta_min=1e-6)
     grad_scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
-    # Bobot loss per edge: positif langka diberi pengali tambahan
     weights_all = torch.ones(data.y.shape[0], dtype=torch.float32)
     weights_all[data.is_rare_positive] = RARE_POSITIVE_LOSS_WEIGHT
     weights_all = weights_all.to(device)
@@ -573,8 +471,6 @@ def main(version: str = "v2", seed: int = None, override: Dict = None) -> Dict:
             bi = batch_idx.to(device)
 
             with torch.amp.autocast("cuda", enabled=use_amp):
-                # Encoding node atas graf penuh, tetapi gradien edge hanya
-                # untuk batch -- kunci agar model v2 muat di VRAM 8 GB.
                 h = model.encode_nodes(x_dev, ei_dev, ea_dev, ec_dev)
                 scored = model.score_edges(h, ei_dev, ea_dev, ec_dev, subset=bi,
                                            chunked=False, return_typology=use_mt)
@@ -590,8 +486,6 @@ def main(version: str = "v2", seed: int = None, override: Dict = None) -> Dict:
                 )
                 loss = focal + MARGIN_LOSS_WEIGHT_V2 * margin
 
-                # Tugas tambahan: mengenali JENIS pola, bukan sekadar
-                # laundering/bukan. Memaksa representasi khas tiap pola.
                 if type_logits is not None:
                     mt = torch.nn.functional.cross_entropy(
                         type_logits.float(), type_dev[bi]
@@ -615,7 +509,6 @@ def main(version: str = "v2", seed: int = None, override: Dict = None) -> Dict:
         scheduler.step()
         loss_value = float(np.mean(step_losses))
 
-        # Satu inferensi penuh melayani validasi sekaligus hard mining
         all_probs = infer_all_edges(model, tensors, device, use_amp)
         if epoch >= HARD_MINING_START_EPOCH_V2 - 1:
             hard_idx = select_hard_examples(
@@ -623,7 +516,6 @@ def main(version: str = "v2", seed: int = None, override: Dict = None) -> Dict:
                 k_neg=HARD_NEG_TOPK_V2, k_pos=HARD_POS_TOPK_V2,
             )
 
-        # ── Validasi ──
         vp, vy, vr = slice_by_mask(all_probs, data, data.val_mask)
         thr, budget_metrics = threshold_at_fpr_budget(vp, vy, max_fpr=MAX_FPR)
         vm = metrics_at(vp, vy, vr, thr)
@@ -677,7 +569,6 @@ def main(version: str = "v2", seed: int = None, override: Dict = None) -> Dict:
 
     logger.info(f"\n  Skor validasi terbaik: {best_score:.6f} (epoch {best_epoch})")
 
-    # ── Evaluasi test ──
     logger.info("\n[Evaluasi test] ...")
     model.load_state_dict(torch.load(paths["model"], map_location=device, weights_only=True))
 

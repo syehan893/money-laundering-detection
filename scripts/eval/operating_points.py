@@ -1,26 +1,3 @@
-"""
-scripts/operating_points.py — Peta titik operasi model v2
-============================================================
-Menjawab pertanyaan: "bisakah FPR dan FNR ditekan di bawah 0,05%?"
-
-Menghitung tiga cara pengoperasian model dan biaya masing-masing:
-
-  A. Satu threshold biner — satu garis keputusan untuk semua transaksi.
-  B. Tiga zona — auto-clear / tinjau manual / auto-flag, seperti sistem AML
-     sungguhan. FP dan FN hanya dihitung pada keputusan otomatis; zona tengah
-     diteruskan ke analis.
-  C. Pengukuran terbatas pada populasi pola sintetis (5 tipologi yang
-     disuntikkan), memisahkan 283 kasus asli SAML-D yang secara terukur
-     tidak terpisahkan (lihat docs/docs md/PENINGKATAN_MODEL_V2.md §4).
-
-Output:
-  - data/operating_points.json
-  - docs/images/operating_points.png
-
-Usage:
-    python scripts/operating_points.py
-"""
-
 import json
 import os
 import sys
@@ -33,7 +10,6 @@ import numpy as np
 import torch
 
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -51,26 +27,24 @@ import matplotlib.pyplot as plt
 
 import backend.config as C
 
-SERIES_1 = "#2a78d6"   # volume tinjauan manual
-SERIES_2 = "#eb6834"   # laundering yang masih terlewat
+SERIES_1 = "#2a78d6"
+SERIES_2 = "#eb6834"
 INK_PRIMARY = "#0b0b0b"
 INK_SECONDARY = "#52514e"
 SURFACE = "#fcfcfb"
 GRID = "#e5e4e0"
 
-TARGET = 0.0005  # 0,05%
+TARGET = 0.0005
 
 OUT_JSON = C.resolve("operating_points.json")
 OUT_PNG = os.path.join(PROJECT_ROOT, "docs", "images", "operating_points.png")
 
 
 def _id(n: int) -> str:
-    """Format angka dengan pemisah ribuan gaya Indonesia."""
     return f"{n:,}".replace(",", ".")
 
 
 def load_test_scores() -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Ambil (probabilitas, label, penanda tipologi langka) untuk test set."""
     data = torch.load(C.DATA_V2_PATH, weights_only=False)
     probs_path = C.resolve("test_probs_v2.npy")
     if not os.path.exists(probs_path):
@@ -86,7 +60,6 @@ def load_test_scores() -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 
 def binary_point(probs: np.ndarray, labels: np.ndarray, threshold: float) -> Dict:
-    """Metrik pada satu threshold biner."""
     pred = probs >= threshold
     tp = int((pred & (labels == 1)).sum())
     tn = int((~pred & (labels == 0)).sum())
@@ -103,13 +76,6 @@ def binary_point(probs: np.ndarray, labels: np.ndarray, threshold: float) -> Dic
 def three_zone(
     probs: np.ndarray, labels: np.ndarray, max_fn: int, max_fp: int
 ) -> Dict:
-    """
-    Konfigurasi tiga zona dengan jaminan FN dan FP pada keputusan otomatis.
-
-    Batas bawah diletakkan tepat di bawah skor positif ke-(max_fn+1) terendah,
-    sehingga paling banyak `max_fn` laundering jatuh ke zona auto-clear.
-    Batas atas diletakkan pada skor negatif ke-(max_fp+1) tertinggi.
-    """
     pos_sorted = np.sort(probs[labels == 1])
     neg_sorted = np.sort(probs[labels == 0])[::-1]
 
@@ -145,7 +111,6 @@ def three_zone(
 
 
 def render_figure(curve: List[Dict], n_total: int) -> None:
-    """Gambar kurva biaya: volume tinjauan manual vs jaminan FNR."""
     fnr_targets = [c["fnr_guarantee"] * 100 for c in curve]
     review_share = [c["review_share"] * 100 for c in curve]
 
@@ -156,7 +121,6 @@ def render_figure(curve: List[Dict], n_total: int) -> None:
             marker="o", markersize=7, markerfacecolor=SERIES_1,
             markeredgecolor=SURFACE, markeredgewidth=2, label="Volume tinjauan manual")
 
-    # Label selektif: titik target dan titik siku kurva
     for c in curve:
         x, yy = c["fnr_guarantee"] * 100, c["review_share"] * 100
         if c["fnr_guarantee"] in (0.0005, 0.002):
@@ -206,7 +170,6 @@ def main() -> None:
 
     results: Dict = {"target": TARGET, "n_pos": n_pos, "n_neg": n_neg}
 
-    # ── A. Satu threshold biner ──
     print("=" * 78)
     print("A. SATU THRESHOLD BINER")
     print("=" * 78)
@@ -229,7 +192,6 @@ def main() -> None:
           f"({(int(is_rare.sum()) - max_fn) / int(is_rare.sum()) * 100:.0f}%).")
     print("  Batas atas keterpisahan kelas tersebut terukur ~20% -> tidak tercapai.")
 
-    # ── B. Tiga zona ──
     print("\n" + "=" * 78)
     print("B. TIGA ZONA (auto-clear / tinjau manual / auto-flag)")
     print("=" * 78)
@@ -257,7 +219,6 @@ def main() -> None:
         print(f"    -> FNR otomatis {target_zone['fnr_auto']*100:.4f}% | "
               f"FPR otomatis {target_zone['fpr_auto']*100:.4f}%")
 
-    # ── C. Terbatas pada pola sintetis ──
     print("\n" + "=" * 78)
     print("C. DIUKUR PADA POPULASI POLA SINTETIS SAJA")
     print("=" * 78)

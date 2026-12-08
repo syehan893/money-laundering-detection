@@ -1,12 +1,3 @@
-"""
-show_preprocessing.py — Comprehensive Data Preprocessing Report
-================================================================
-Displays detailed before/after comparison of all preprocessing steps.
-
-Usage:
-    python -m backend.scripts.show_preprocessing
-"""
-
 import os
 import sys
 
@@ -24,14 +15,12 @@ def print_section(title):
 
 
 def show_raw_stats(df_raw: pd.DataFrame):
-    """Show detailed statistics of raw CSV before any cleaning."""
     print_section("1. RAW DATA — BEFORE PREPROCESSING")
     print(f"  File path            : {CSV_PATH}")
     print(f"  Shape                : {df_raw.shape[0]:,} rows × {df_raw.shape[1]} columns")
     print(f"  Memory usage         : {df_raw.memory_usage(deep=True).sum() / 1024**2:.1f} MB")
     print()
 
-    # Missing values
     print("  -- Missing Values --")
     missing = df_raw.isnull().sum()
     total_missing = missing.sum()
@@ -49,7 +38,6 @@ def show_raw_stats(df_raw: pd.DataFrame):
     dup_count = df_raw.duplicated().sum()
     dup_pct = dup_count / len(df_raw) * 100
     print(f"    Exact duplicates     : {dup_count:,}  ({dup_pct:.3f}%)")
-    # Check duplicates excluding Time (same transaction at different seconds)
     cols_no_time = [c for c in df_raw.columns if c != "Time"]
     dup_no_time = df_raw.duplicated(subset=cols_no_time).sum()
     print(f"    Duplicates (no Time) : {dup_no_time:,}  ({dup_no_time/len(df_raw)*100:.3f}%)")
@@ -97,7 +85,6 @@ def show_raw_stats(df_raw: pd.DataFrame):
 
 
 def show_after_cleaning(df_raw: pd.DataFrame, dropped: int):
-    """Show what happened after cleaning step."""
     print_section("2. AFTER CLEANING — MISSING VALUES & TYPE CORRECTION")
     before = len(df_raw) + dropped
     after = len(df_raw)
@@ -121,7 +108,6 @@ def show_after_cleaning(df_raw: pd.DataFrame, dropped: int):
 
 
 def show_after_encoding(encoders: dict):
-    """Show encoding results."""
     print_section("3. AFTER CATEGORICAL ENCODING")
     print("  Method: sklearn.LabelEncoder (fit on entire dataset)")
     print()
@@ -137,7 +123,6 @@ def show_after_encoding(encoders: dict):
 
 
 def show_after_temporal(df: pd.DataFrame):
-    """Show temporal feature engineering results."""
     print_section("4. AFTER TEMPORAL FEATURE ENGINEERING")
     print("  New columns created:")
     print("    • delta_t_minutes  : time difference in minutes from earliest transaction")
@@ -159,7 +144,6 @@ def show_after_temporal(df: pd.DataFrame):
 
 
 def show_after_graph(data, artifacts):
-    """Show final graph construction results."""
     print_section("5. AFTER GRAPH CONSTRUCTION — FINAL OUTPUT")
     print("  Tensors:")
     print(f"    x (node features)      : {data.x.shape}  -> {data.num_nodes:,} accounts × 7 features")
@@ -205,7 +189,6 @@ def show_after_graph(data, artifacts):
 
 
 def show_full_summary(df_raw, dropped, data, artifacts):
-    """Display comprehensive before vs after table."""
     print_section("6. COMPREHENSIVE SUMMARY — BEFORE vs AFTER")
 
     before_rows = len(df_raw)
@@ -227,7 +210,6 @@ def show_full_summary(df_raw, dropped, data, artifacts):
     print(f"  {'Data leakage prevention':<40} {'—':>16} {'Yes (train-only fit)':>16}")
     print()
 
-    # Amount statistics comparison
     if "Amount" in df_raw.columns:
         print("  -- Amount Statistics --")
         print(f"  {'Metric':<40} {'Before':>16} {'After (scaled)':>16}")
@@ -239,7 +221,6 @@ def show_full_summary(df_raw, dropped, data, artifacts):
         print(f"  {'Std Dev':<40} {df_raw['Amount'].std():>16,.2f} {'—':>16}")
         print()
 
-    # Categorical comparison
     print("  -- Categorical Encodings --")
     print(f"  {'Column':<40} {'Unique (raw)':>16} {'Encoded range':>16}")
     print("  " + "-" * 74)
@@ -255,7 +236,6 @@ def main():
     print("|  Before vs After Comparison (Step-by-Step)                               |")
     print("+" + "-" * 74 + "+")
 
-    # Check prerequisites
     if not os.path.exists(DATA_PATH):
         print("\n  [ERROR] processed_data.pt not found!")
         print("     Run: python -m backend.ml.legacy.data_pipeline")
@@ -267,7 +247,6 @@ def main():
     data = torch.load(DATA_PATH, weights_only=False)
     artifacts = joblib.load(os.path.join(os.path.dirname(DATA_PATH), "encoders.pkl"))
 
-    # Load raw CSV
     csv_path = CSV_PATH
     if not os.path.exists(csv_path):
         alt = os.path.join(os.path.dirname(csv_path), "SAML-D.csv")
@@ -287,7 +266,6 @@ def main():
 
     show_after_encoding(artifacts.get("encoders", {}))
 
-    # Try to load cleaned df for temporal stats
     if df_raw is not None:
         df_temp = df_raw.copy()
         df_temp["Datetime"] = pd.to_datetime(

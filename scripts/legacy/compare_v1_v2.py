@@ -1,21 +1,3 @@
-"""
-scripts/compare_v1_v2.py — Bandingkan model GAT v1 dan v2
-============================================================
-Menghasilkan perbandingan apple-to-apple antara model lama (`best_model.pt`)
-dan model hasil perbaikan (`best_model_v2.pt`).
-
-Kedua model dibandingkan pada **jumlah false positive yang identik**, bukan
-pada threshold masing-masing. Tanpa penyetaraan ini, perbandingan tidak adil:
-model dengan threshold lebih longgar otomatis terlihat punya recall lebih baik.
-
-Output:
-  - data/model_comparison_v1_v2.json
-  - docs/images/confusion_matrix_v1_vs_v2.png
-
-Usage:
-    python scripts/compare_v1_v2.py
-"""
-
 import json
 import os
 import sys
@@ -29,7 +11,6 @@ import numpy as np
 import torch
 
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -50,10 +31,9 @@ import backend.config as C
 from backend.ml.legacy.model import EdgeGATModel
 from backend.ml.model import EdgeGATModelV2
 
-# ─── Palet (mengikuti skill dataviz: ramp biru sekuensial + slot kategorikal 1/2) ──
 SEQ_BLUE = ["#fcfcfb", "#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#104281"]
-SERIES_1 = "#2a78d6"   # v1
-SERIES_2 = "#eb6834"   # v2
+SERIES_1 = "#2a78d6"
+SERIES_2 = "#eb6834"
 INK_PRIMARY = "#0b0b0b"
 INK_SECONDARY = "#52514e"
 SURFACE = "#fcfcfb"
@@ -64,7 +44,6 @@ OUT_PNG = os.path.join(PROJECT_ROOT, "docs", "images", "confusion_matrix_v1_vs_v
 
 
 def load_v1_scores(device: torch.device) -> Tuple[np.ndarray, object]:
-    """Skor seluruh edge dari model v1 (fitur lama)."""
     data = torch.load(C.DATA_PATH, weights_only=False)
     model = EdgeGATModel(
         node_feat_dim=C.NODE_FEAT_DIM, edge_feat_dim=C.EDGE_FEAT_DIM,
@@ -84,7 +63,6 @@ def load_v1_scores(device: torch.device) -> Tuple[np.ndarray, object]:
 
 
 def load_v2_scores(device: torch.device) -> Tuple[np.ndarray, object]:
-    """Skor seluruh edge dari model v2 (fitur stasioner + embedding)."""
     data = torch.load(C.DATA_V2_PATH, weights_only=False)
     artifacts = joblib.load(C.ENCODERS_V2_PATH)
     model = EdgeGATModelV2(
@@ -111,12 +89,6 @@ def load_v2_scores(device: torch.device) -> Tuple[np.ndarray, object]:
 def metrics_at_fp_budget(
     probs: np.ndarray, labels: np.ndarray, is_rare: np.ndarray, n_fp: int
 ) -> Dict:
-    """
-    Hitung metrik pada jumlah false positive yang tepat sama.
-
-    Threshold diturunkan dari distribusi skor negatif sehingga tiap model
-    dievaluasi dengan beban investigasi yang identik.
-    """
     neg_sorted = np.sort(probs[labels == 0])[::-1]
     thr = float(neg_sorted[min(n_fp, len(neg_sorted) - 1)])
     pred = probs >= thr
@@ -148,10 +120,7 @@ def metrics_at_fp_budget(
 
 
 def _draw_confusion(ax, cm: Dict[str, int], title: str, subtitle: str) -> None:
-    """Gambar satu confusion matrix; warna mengikuti proporsi per baris."""
     counts = np.array([[cm["tn"], cm["fp"]], [cm["fn"], cm["tp"]]], dtype=float)
-    # Warna dinormalisasi per baris: tanpa ini sel FP/FN (ratusan) tidak akan
-    # terlihat di samping TN (ratusan ribu).
     rates = counts / counts.sum(axis=1, keepdims=True)
 
     cmap = LinearSegmentedColormap.from_list("seq_blue", SEQ_BLUE)
@@ -178,7 +147,6 @@ def _draw_confusion(ax, cm: Dict[str, int], title: str, subtitle: str) -> None:
 
 
 def _draw_recall_bars(ax, v1: Dict, v2: Dict) -> None:
-    """Bar chart recall per kelompok tipologi."""
     groups = ["Pola sintetis\n(disuntikkan)", "Tipologi asli SAML-D\n(kasus nyata)"]
     v1_vals = [
         v1["synthetic_caught"] / max(v1["synthetic_total"], 1) * 100,
@@ -191,7 +159,7 @@ def _draw_recall_bars(ax, v1: Dict, v2: Dict) -> None:
 
     y = np.arange(len(groups))
     height = 0.32
-    gap = 0.02  # jarak 2px antar bar, bukan garis pembatas
+    gap = 0.02
 
     ax.barh(y - height / 2 - gap, v1_vals, height, label="v1 (lama)", color=SERIES_1)
     ax.barh(y + height / 2 + gap, v2_vals, height, label="v2 (baru)", color=SERIES_2)
@@ -203,7 +171,6 @@ def _draw_recall_bars(ax, v1: Dict, v2: Dict) -> None:
         (y[1] + height / 2 + gap, v2_vals[1], v2["rare_caught"], v2["rare_total"]),
     ]:
         label = f"{val:.1f}%  ({cnt:,} dari {tot:,})"
-        # Label bar panjang ditaruh di dalam bar agar tidak terpotong tepi kanan
         if val > 55:
             ax.text(val - 2, yy, label, va="center", ha="right",
                     fontsize=9.5, color="#ffffff")
@@ -225,14 +192,12 @@ def _draw_recall_bars(ax, v1: Dict, v2: Dict) -> None:
     ax.spines["bottom"].set_color(GRID)
     ax.spines["bottom"].set_linewidth(0.8)
     ax.tick_params(length=0, colors=INK_SECONDARY)
-    # Legenda di atas plot: di dalam area plot ia akan menimpa bar
     ax.legend(loc="lower left", bbox_to_anchor=(0.0, 1.02), ncol=2,
               frameon=False, fontsize=10, labelcolor=INK_SECONDARY,
               handlelength=1.2, handleheight=1.0, columnspacing=1.4)
 
 
 def render_figure(v1: Dict, v2: Dict, n_fp: int) -> None:
-    """Render perbandingan: dua confusion matrix + recall per kelompok."""
     fig = plt.figure(figsize=(15.5, 5.6), facecolor=SURFACE)
     gs = fig.add_gridspec(1, 3, width_ratios=[1, 1, 1.5], wspace=0.35)
 
@@ -286,7 +251,6 @@ def main() -> None:
     test = d2.test_mask.numpy()
     val = d2.val_mask.numpy()
 
-    # Titik operasi utama: jumlah FP yang sama dengan titik operasi v1 saat ini.
     v1_threshold = json.load(open(C.METRICS_PATH, encoding="utf-8"))["optimal_threshold"]
     n_fp_v1 = int(((p1[test] >= v1_threshold) & (labels[test] == 0)).sum())
     fp_budget_01 = int((labels[test] == 0).sum() * 0.001)
@@ -309,7 +273,6 @@ def main() -> None:
                   f"{m['fpr']*100:>10.4f}{m['fnr']*100:>10.4f}"
                   f"{str(m['rare_caught']) + '/' + str(m['rare_total']):>12}{m['f1']:>10.5f}")
 
-    # Metrik validasi sebagai bukti pemilihan model tidak mengintip test set
     val_v1 = metrics_at_fp_budget(p1[val], labels[val], is_rare[val],
                                   int((labels[val] == 0).sum() * 0.001))
     val_v2 = metrics_at_fp_budget(p2[val], labels[val], is_rare[val],

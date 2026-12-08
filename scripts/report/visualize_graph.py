@@ -1,23 +1,3 @@
-"""
-visualize_graph.py — Visualisasi Graph AML Detection
-=====================================================
-Script ini memuat graph PyTorch Geometric yang telah dibangun dari
-dataset AML dan menghasilkan beberapa visualisasi:
-
-1. Statistik struktur graph
-2. Degree distribution (in-degree & out-degree)
-3. Sample subgraph dengan transaksi laundering di-highlight
-4. Distribusi fitur edges
-5. Adjacency pattern untuk top accounts
-
-Usage:
-    python visualize_graph.py
-
-Output:
-    - aml_graph_visualizations.png  (kompilasi semua plot)
-    - aml_subgraph_sample.png       (subgraph zoom)
-"""
-
 import os
 import sys
 import json
@@ -28,21 +8,18 @@ from collections import Counter
 import numpy as np
 import torch
 import matplotlib
-matplotlib.use("Agg")  # headless backend
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
 from matplotlib.lines import Line2D
 
-# Optional: networkx untuk layout graph
 try:
     import networkx as nx
     HAS_NX = True
 except ImportError:
     HAS_NX = False
 
-# Add project root to path
 def _find_root(start: str) -> str:
-    """Akar proyek = direktori terdekat di atas berkas ini yang memuat backend/config.py."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(6):
         if os.path.exists(os.path.join(d, "backend", "config.py")):
@@ -59,11 +36,7 @@ from backend.config import DATA_PATH, ENCODERS_PATH
 
 warnings.filterwarnings("ignore")
 
-# ---------------------------------------------------------------------------
-# 1. Load Graph Data
-# ---------------------------------------------------------------------------
 def load_graph_data(path: str = DATA_PATH):
-    """Load processed_data.pt and return PyG Data object."""
     print(f"[1/5] Loading graph from: {path}")
     if not os.path.exists(path):
         print(f"      ERROR: File not found: {path}")
@@ -80,13 +53,9 @@ def load_graph_data(path: str = DATA_PATH):
     return data
 
 
-# ---------------------------------------------------------------------------
-# 2. Compute Degree Statistics
-# ---------------------------------------------------------------------------
 def compute_degrees(data):
-    """Compute in-degree and out-degree for all nodes."""
     num_nodes = data.num_nodes
-    edge_index = data.edge_index  # [2, num_edges]
+    edge_index = data.edge_index
 
     src = edge_index[0].numpy()
     dst = edge_index[1].numpy()
@@ -101,12 +70,7 @@ def compute_degrees(data):
     return in_deg, out_deg, total_deg
 
 
-# ---------------------------------------------------------------------------
-# 3. Plot Degree Distributions
-# ---------------------------------------------------------------------------
 def plot_degree_distributions(ax, in_deg, out_deg, total_deg):
-    """Plot in-degree, out-degree, and total degree histograms (log-log)."""
-    # Filter zeros for log scale
     in_nonzero = in_deg[in_deg > 0]
     out_nonzero = out_deg[out_deg > 0]
     total_nonzero = total_deg[total_deg > 0]
@@ -126,11 +90,7 @@ def plot_degree_distributions(ax, in_deg, out_deg, total_deg):
     ax.grid(True, ls="--", alpha=0.3)
 
 
-# ---------------------------------------------------------------------------
-# 4. Plot Class Distribution per Split
-# ---------------------------------------------------------------------------
 def plot_class_distribution(ax, data):
-    """Bar chart of normal vs laundering per split."""
     splits = [
         ("Train", data.train_mask),
         ("Val", data.val_mask),
@@ -163,22 +123,15 @@ def plot_class_distribution(ax, data):
     ax.set_yscale("log")
     ax.grid(True, ls="--", alpha=0.3, axis="y")
 
-    # Annotate ratios
     for i, (n, f) in enumerate(zip(normal_counts, fraud_counts)):
         ratio = n / max(f, 1)
         ax.annotate(f"{ratio:.1f}:1", xy=(i, max(n, f)), ha="center", fontsize=9, color="black")
 
 
-# ---------------------------------------------------------------------------
-# 5. Plot Edge Feature Distributions
-# ---------------------------------------------------------------------------
 def plot_edge_features(ax, data):
-    """Show distribution of selected edge features (unnormalized approx)."""
     edge_attr = data.edge_attr.numpy()
     y = data.y.numpy()
 
-    # Pick Amount (index 0) and temporal_weight (index 1)
-    # Note: these are StandardScaler-normalized, so show relative
     feat_names = ["Amount (norm)", "Temp. Weight (norm)", "Delta T min (norm)", "Payment Type (norm)"]
     idxs = [0, 1, 7, 6]
 
@@ -193,7 +146,6 @@ def plot_edge_features(ax, data):
         vals_normal = edge_attr[y == 0, idx]
         vals_fraud = edge_attr[y == 1, idx]
 
-        # Clamp extreme outliers for visualization
         q99 = np.quantile(edge_attr[:, idx], 0.99)
         q01 = np.quantile(edge_attr[:, idx], 0.01)
 
@@ -211,11 +163,7 @@ def plot_edge_features(ax, data):
     ax.set_title("Edge Feature Distributions (Normalized)")
 
 
-# ---------------------------------------------------------------------------
-# 6. Subgraph Visualization (NetworkX)
-# ---------------------------------------------------------------------------
 def _build_tree_layout(tree_edges, root, max_depth=7):
-    """Compute hierarchical (x,y) positions for a rooted tree."""
     from collections import defaultdict, deque
 
     children = defaultdict(list)
@@ -248,13 +196,11 @@ def _build_tree_layout(tree_edges, root, max_depth=7):
     return pos
 
 
-# Edge severity categories based on normalized Amount (edge_attr[:, 0])
-# Only laundering edges (y == 1) are visualized, split into 4 severity levels.
 CATEGORY_COLORS = {
-    1: "#3498db",   # Low
-    2: "#f1c40f",   # Moderate
-    3: "#e67e22",   # High
-    4: "#c0392b",   # Critical
+    1: "#3498db",
+    2: "#f1c40f",
+    3: "#e67e22",
+    4: "#c0392b",
 }
 
 CATEGORY_NAMES = {
@@ -273,19 +219,9 @@ CATEGORY_WIDTHS = {
 
 
 def compute_edge_categories(data):
-    """
-    Kategorikan edges ke severity levels berdasarkan normalized Amount.
-
-    Categories:
-        0: Normal (y == 0)
-        1: Laundering - Low     (y == 1, amount <= q25 dari laundering)
-        2: Laundering - Moderate (y == 1, amount <= q50)
-        3: Laundering - High    (y == 1, amount <= q75)
-        4: Laundering - Critical (y == 1, amount > q75)
-    """
     y = data.y.numpy()
     edge_attr = data.edge_attr.numpy()
-    amount = edge_attr[:, 0]  # Amount adalah fitur pertama (normalized)
+    amount = edge_attr[:, 0]
 
     categories = np.zeros(len(y), dtype=int)
 
@@ -315,15 +251,6 @@ def compute_edge_categories(data):
 
 
 def plot_subgraph(ax, data, max_edges=100, seed=42, edge_categories=None):
-    """
-    Render a clean, readable directed transaction subgraph using a
-    force-directed (spring) layout.  The look is inspired by classic
-    network diagrams: large circular nodes, thin labelled edges, and
-    plenty of whitespace.
-
-    Edge colors vary by laundering severity category:
-        Low, Moderate, High, Critical
-    """
     if not HAS_NX:
         ax.text(0.5, 0.5, "NetworkX not installed.\nInstall with: pip install networkx",
                 ha="center", va="center", transform=ax.transAxes, fontsize=12)
@@ -342,10 +269,8 @@ def plot_subgraph(ax, data, max_edges=100, seed=42, edge_categories=None):
     COLOR_NORMAL = "forestgreen"
     COLOR_FRAUD = "crimson"
 
-    # ---- 1. Connected edge sampling (BFS-like) ----
     sampled_mask = np.zeros(num_edges_total, dtype=bool)
 
-    # Start from a fraud edge if available, otherwise random
     fraud_edges = np.where(y == 1)[0]
     if len(fraud_edges) > 0:
         start_edge = int(rng.choice(fraud_edges))
@@ -359,7 +284,6 @@ def plot_subgraph(ax, data, max_edges=100, seed=42, edge_categories=None):
     nodes_in_sample.add(int(edge_index[0, start_edge]))
     nodes_in_sample.add(int(edge_index[1, start_edge]))
 
-    # Greedy BFS expansion: repeatedly pick edges connected to already-selected nodes
     attempts = 0
     max_attempts = max_edges * 20
     while sampled_count < max_edges and attempts < max_attempts:
@@ -378,7 +302,6 @@ def plot_subgraph(ax, data, max_edges=100, seed=42, edge_categories=None):
             nodes_in_sample.add(int(edge_index[1, e]))
         attempts += 1
 
-    # If BFS couldn't fill quota, fill with random laundering edges
     if sampled_count < max_edges:
         remaining = max_edges - sampled_count
         fraud_idx_rem = np.where((~sampled_mask) & (y == 1))[0]
@@ -388,7 +311,6 @@ def plot_subgraph(ax, data, max_edges=100, seed=42, edge_categories=None):
 
     sampled_edges = np.where(sampled_mask)[0]
 
-    # Keep only laundering edges for visualization
     sampled_edges = sampled_edges[y[sampled_edges] == 1]
     if len(sampled_edges) < max_edges:
         remaining = max_edges - len(sampled_edges)
@@ -401,7 +323,6 @@ def plot_subgraph(ax, data, max_edges=100, seed=42, edge_categories=None):
 
     rng.shuffle(sampled_edges)
 
-    # ---- 2. Build edge lists ----
     sub_edges = []
     edge_colors = []
     edge_widths = []
@@ -430,34 +351,27 @@ def plot_subgraph(ax, data, max_edges=100, seed=42, edge_categories=None):
                 edge_colors.append(COLOR_NORMAL)
                 edge_widths.append(0.7)
 
-    # ---- 3. NetworkX graph ----
     G = nx.DiGraph()
     G.add_nodes_from(nodes_involved)
     G.add_edges_from(sub_edges)
 
-    # Only remove completely isolated nodes (degree == 0) so the graph stays readable
-    # but still preserves leaves and weakly-connected structure.
     deg = dict(G.degree())
     isolated = [n for n, d in deg.items() if d == 0]
     G.remove_nodes_from(isolated)
     deg = dict(G.degree())
     node_list = list(G.nodes())
 
-    # Pick a layout that spreads nodes naturally without a strong circular rim
     if len(node_list) <= 150:
         pos = nx.kamada_kawai_layout(G)
     else:
         pos = nx.spring_layout(G, seed=seed, k=1.2, iterations=150, scale=2.0)
 
-    # Node sizes: larger for high-degree nodes so they stand out
     node_sizes = [400 + 60 * min(deg.get(n, 0), 12) for n in node_list]
 
-    # Draw nodes: white fill, dark-grey border
     nx.draw_networkx_nodes(G, pos, nodelist=node_list, node_size=node_sizes,
                            node_color="white", edgecolors="#333333",
                            linewidths=1.0, ax=ax, alpha=0.95)
 
-    # Draw edges per category
     surviving = set(node_list)
     for cat in sorted(CATEGORY_COLORS.keys()):
         cat_edges = [(u, v) for (u, v), c in zip(sub_edges, edge_colors)
@@ -473,7 +387,6 @@ def plot_subgraph(ax, data, max_edges=100, seed=42, edge_categories=None):
                 min_source_margin=8, min_target_margin=8
             )
 
-    # Labels: show only for top-N highest-degree nodes so the graph stays readable
     top_nodes = sorted(deg.items(), key=lambda x: x[1], reverse=True)[:15]
     labels = {n: str(n)[:6] for n, _ in top_nodes}
     nx.draw_networkx_labels(G, pos, labels, font_size=7, font_color="#222222",
@@ -502,11 +415,7 @@ def plot_subgraph(ax, data, max_edges=100, seed=42, edge_categories=None):
     ax.legend(handles=legend_elements, loc="upper left", fontsize=8, framealpha=0.9)
 
 
-# ---------------------------------------------------------------------------
-# 7. Top Accounts Table
-# ---------------------------------------------------------------------------
 def plot_top_accounts(ax, in_deg, out_deg, data):
-    """Display a text table of top accounts by degree."""
     total_deg = in_deg + out_deg
     top_idx = np.argsort(total_deg)[-10:][::-1]
 
@@ -518,7 +427,6 @@ def plot_top_accounts(ax, in_deg, out_deg, data):
     y = data.y.numpy()
 
     for rank, idx in enumerate(top_idx, 1):
-        # Count laundering edges
         out_mask = edge_index[0, :] == idx
         in_mask = edge_index[1, :] == idx
         launder_out = int(y[out_mask].sum())
@@ -532,7 +440,6 @@ def plot_top_accounts(ax, in_deg, out_deg, data):
     ax.axis("off")
     ax.set_title("Top 10 Accounts by Transaction Degree")
 
-    # Build table
     table = ax.table(cellText=rows[2:], colLabels=rows[0],
                      colColours=["#f0f0f0"]*7,
                      cellLoc="center", loc="center",
@@ -542,16 +449,10 @@ def plot_top_accounts(ax, in_deg, out_deg, data):
     table.scale(1, 1.5)
 
 
-# ---------------------------------------------------------------------------
-# 8. Temporal Pattern
-# ---------------------------------------------------------------------------
 def plot_temporal_pattern(ax, data):
-    """Show how laundering edges are distributed over time (edge index order)."""
     y = data.y.numpy()
     n_edges = len(y)
 
-    # Use edge_attr delta_t (index 7, normalized) — but we can approximate with index
-    # Just show cumulative count of laundering edges over edge order (temporal)
     window = max(n_edges // 100, 1000)
     laundering_rate = []
     x_points = []
@@ -571,11 +472,7 @@ def plot_temporal_pattern(ax, data):
     ax.grid(True, ls="--", alpha=0.3)
 
 
-# ---------------------------------------------------------------------------
-# 9. Confusion Matrix & Risk Distribution
-# ---------------------------------------------------------------------------
 def plot_confusion_matrix():
-    """Generate proper binary confusion matrix and risk distribution."""
     import seaborn as sns
 
     test_metrics_path = os.path.join(BASE_DIR, "data", "test_metrics.json")
@@ -592,7 +489,6 @@ def plot_confusion_matrix():
     fig = plt.figure(figsize=(16, 6))
     gs = fig.add_gridspec(1, 2, wspace=0.35)
 
-    # --- Subplot 1: Binary Confusion Matrix (seaborn heatmap style) ---
     ax_cm = fig.add_subplot(gs[0, 0])
     cm_array = np.array([[tn, fp], [fn, tp]], dtype=float)
     labels = ["Normal", "Laundering"]
@@ -615,7 +511,6 @@ def plot_confusion_matrix():
     ax_cm.set_ylabel("True Label", fontsize=11)
     ax_cm.set_title("Confusion Matrix", fontsize=13, fontweight="bold", pad=10)
 
-    # --- Subplot 2: Risk Category Distribution ---
     ax_risk = fig.add_subplot(gs[0, 1])
 
     train_metrics_path = os.path.join(BASE_DIR, "data", "training_metrics.json")
@@ -664,11 +559,7 @@ def plot_confusion_matrix():
     return out_path
 
 
-# ---------------------------------------------------------------------------
-# 10. Confusion Matrix Standalone Plot
-# ---------------------------------------------------------------------------
 def plot_confusion_matrix_only():
-    """Generate a standalone confusion matrix plot (new file, does not overwrite)."""
     import seaborn as sns
 
     test_metrics_path = os.path.join(BASE_DIR, "data", "test_metrics.json")
@@ -723,11 +614,7 @@ def plot_confusion_matrix_only():
     return out_path
 
 
-# ---------------------------------------------------------------------------
-# 11. Risk Category Confusion Matrix (True Label vs Predicted Risk)
-# ---------------------------------------------------------------------------
 def plot_risk_confusion_matrix(data):
-    """Generate confusion-matrix-style heatmap: True Label vs Predicted Risk Category."""
     import seaborn as sns
 
     cache_path = os.path.join(BASE_DIR, "data", "risk_cross_tab.json")
@@ -737,7 +624,6 @@ def plot_risk_confusion_matrix(data):
             cross_tab = json.load(f)
         print("      [OK] Loaded cached risk cross-tabulation")
     else:
-        # Fallback: run inference if cache missing
         from backend.ml.legacy.model import EdgeGATModel, get_risk_category
 
         test_metrics_path = os.path.join(BASE_DIR, "data", "test_metrics.json")
@@ -783,7 +669,6 @@ def plot_risk_confusion_matrix(data):
             json.dump(cross_tab, f, indent=2)
         print("      [OK] Computed and cached risk cross-tabulation")
 
-    # Build matrix
     cat_order = ["Low", "Moderate", "High", "Critical"]
     row_labels = ["Normal", "Laundering"]
     matrix = np.array(
@@ -825,9 +710,6 @@ def plot_risk_confusion_matrix(data):
     return out_path
 
 
-# ---------------------------------------------------------------------------
-# 12. Main Orchestrator
-# ---------------------------------------------------------------------------
 def main():
     print("+==========================================================+")
     print("|  AML Graph Visualization                                 |")
@@ -857,20 +739,16 @@ def main():
     fig = plt.figure(figsize=(18, 14))
     gs = fig.add_gridspec(3, 3, hspace=0.35, wspace=0.35)
 
-    # Row 0
     ax_info = fig.add_subplot(gs[0, 0])
     ax_deg = fig.add_subplot(gs[0, 1])
     ax_class = fig.add_subplot(gs[0, 2])
 
-    # Row 1
     ax_subgraph = fig.add_subplot(gs[1, :2])
     ax_temporal = fig.add_subplot(gs[1, 2])
 
-    # Row 2
     ax_edgefeat = fig.add_subplot(gs[2, :2])
     ax_top = fig.add_subplot(gs[2, 2])
 
-    # --- Panel: Info Text ---
     ax_info.axis("off")
     info_text = (
         "AML Transaction Graph\n"
@@ -892,22 +770,16 @@ def main():
                  bbox=dict(boxstyle="round", facecolor="#f8f8f8", edgecolor="gray"))
     ax_info.set_title("Graph Overview")
 
-    # --- Panel: Degree Distribution ---
     plot_degree_distributions(ax_deg, in_deg, out_deg, total_deg)
 
-    # --- Panel: Class Distribution ---
     plot_class_distribution(ax_class, data)
 
-    # --- Panel: Subgraph ---
     plot_subgraph(ax_subgraph, data, max_edges=200, seed=42, edge_categories=edge_categories)
 
-    # --- Panel: Temporal ---
     plot_temporal_pattern(ax_temporal, data)
 
-    # --- Panel: Edge Features ---
     plot_edge_features(ax_edgefeat, data)
 
-    # --- Panel: Top Accounts ---
     plot_top_accounts(ax_top, in_deg, out_deg, data)
 
     fig.suptitle("AML Money Laundering Detection — Graph Visualization",
@@ -917,19 +789,15 @@ def main():
     fig.savefig(out_path, dpi=150, bbox_inches="tight", facecolor="white")
     print(f"      [OK] Saved: {out_path}")
 
-    # Create proper confusion matrix (binary) + risk distribution
     print("[3a/5] Creating confusion matrix & risk distribution ...")
     plot_confusion_matrix()
 
-    # Create standalone confusion matrix plot (new file)
     print("[3b/5] Creating standalone confusion matrix plot ...")
     plot_confusion_matrix_only()
 
-    # Create risk-category confusion matrix (True Label vs Predicted Risk)
     print("[3c/5] Creating risk-category confusion matrix ...")
     plot_risk_confusion_matrix(data)
 
-    # Also create a dedicated larger subgraph image
     if HAS_NX:
         print("[4/5] Creating dedicated subgraph visualization ...")
         fig2, ax2 = plt.subplots(figsize=(16, 12))
@@ -939,7 +807,6 @@ def main():
         print(f"      [OK] Saved: {out_path2}")
         plt.close(fig2)
 
-        # Multiple subgraph samples (2x2 grid, different seeds)
         print("[4a/5] Creating multiple subgraph samples ...")
         fig3, axes3 = plt.subplots(2, 2, figsize=(20, 18))
         sample_configs = [
@@ -950,7 +817,6 @@ def main():
         ]
         for ax3, (me, sd, title_suffix) in zip(axes3.flat, sample_configs):
             plot_subgraph(ax3, data, max_edges=me, seed=sd, edge_categories=edge_categories)
-            # Append seed info to the title set inside plot_subgraph
             cur_title = ax3.get_title()
             ax3.set_title(f"{cur_title}\n({title_suffix})", fontsize=10)
         fig3.suptitle("AML Graph — Multiple Subgraph Samples", fontsize=18, fontweight="bold", y=0.98)

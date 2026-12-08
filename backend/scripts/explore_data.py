@@ -1,18 +1,9 @@
-"""
-explore_data.py — Quick verification that the pipeline output is valid.
-
-Run AFTER data_pipeline.py:
-    python -m backend.ml.legacy.data_pipeline
-    python -m backend.scripts.explore_data
-"""
-
 import os
 import sys
 
 import torch
 import joblib
 
-# Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from backend.config import DATA_PATH, ENCODERS_PATH
 
@@ -38,7 +29,6 @@ def verify():
     print(f"    test_mask sum        : {data.test_mask.sum().item()}")
     print()
 
-    # Sanity checks
     assert data.edge_index.shape[0] == 2, "edge_index should be 2 x num_edges"
     assert data.edge_index.shape[1] == data.y.shape[0], "edge count mismatch"
     assert data.edge_attr.shape[0] == data.y.shape[0], "edge_attr count mismatch"
@@ -48,7 +38,6 @@ def verify():
     print("  ✓ All sanity checks passed!")
     print()
 
-    # Verify encoders
     if os.path.exists(ENCODERS_PATH):
         artifacts = joblib.load(ENCODERS_PATH)
         print(f"  ✓ Loaded encoders.pkl")

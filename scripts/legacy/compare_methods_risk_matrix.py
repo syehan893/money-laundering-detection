@@ -1,17 +1,3 @@
-"""
-compare_methods_risk_matrix.py
-==============================
-Train two baseline methods (Random Forest & GraphSAGE) and compare
-risk-classification confusion matrices against the existing GAT model.
-
-Outputs:
-  - data/rf_predictions.json
-  - data/sage_predictions.json
-  - data/gat_predictions.json   (re-generated for consistency)
-  - data/risk_comparison.json
-  - docs/images/risk_confusion_comparison.png
-"""
-
 import os
 import json
 import time
@@ -30,9 +16,6 @@ from sklearn.metrics import classification_report, confusion_matrix
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-# ------------------------------------------------------------------
-# Config
-# ------------------------------------------------------------------
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 RANDOM_STATE = 42
 np.random.seed(RANDOM_STATE)
@@ -43,7 +26,6 @@ MODEL_DIR = "data"
 DOCS_IMG_DIR = "docs/images"
 os.makedirs(DOCS_IMG_DIR, exist_ok=True)
 
-# Paths
 TRAIN_CSV = resolve("train.csv")
 VAL_CSV   = resolve("val.csv")
 TEST_CSV  = resolve("test.csv")
@@ -51,9 +33,6 @@ PROC_PATH = resolve("processed_data.pt")
 GAT_MODEL_PATH = os.path.join(MODEL_DIR, "best_model.pt")
 SAGE_MODEL_PATH = os.path.join(MODEL_DIR, "best_sage_model.pt")
 
-# ------------------------------------------------------------------
-# Risk category helper (same as model.py)
-# ------------------------------------------------------------------
 def get_risk_category(prob: float) -> str:
     if prob < 0.30:
         return "Low"
@@ -69,9 +48,6 @@ def probs_to_risk_categories(probs: np.ndarray) -> np.ndarray:
     return np.array([get_risk_category(float(p)) for p in probs])
 
 
-# ------------------------------------------------------------------
-# 1. Random Forest Baseline (tabular)
-# ------------------------------------------------------------------
 def train_random_forest():
     print("\n" + "="*60)
     print(" BASELINE 1: Random Forest (Tabular)")
@@ -82,7 +58,6 @@ def train_random_forest():
     val_df   = pd.read_csv(VAL_CSV)
     test_df  = pd.read_csv(TEST_CSV)
 
-    # Combine train+val for training (same as GAT uses train+val logic implicitly)
     train_df = pd.concat([train_df, val_df], ignore_index=True)
 
     cat_cols = [
@@ -92,7 +67,6 @@ def train_random_forest():
     num_cols = ["Amount"]
     feature_cols = cat_cols + num_cols
 
-    # Encode categoricals
     encoder = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
     train_df[cat_cols] = encoder.fit_transform(train_df[cat_cols])
     test_df[cat_cols]  = encoder.transform(test_df[cat_cols])
@@ -120,7 +94,6 @@ def train_random_forest():
 
     probs = clf.predict_proba(X_test)[:, 1]
 
-    # Save
     rf_out = {
         "probs": probs.tolist(),
         "labels": y_test.tolist(),
@@ -132,14 +105,7 @@ def train_random_forest():
     return probs, y_test
 
 
-# ------------------------------------------------------------------
-# 2. GraphSAGE Baseline (GNN)
-# ------------------------------------------------------------------
 class EdgeSAGEModel(nn.Module):
-    """
-    GraphSAGE-based edge classifier, architecturally aligned with EdgeGATModel
-    so the comparison isolates the encoder difference (SAGE vs GAT).
-    """
     def __init__(
         self,
         node_feat_dim: int = 7,
@@ -150,14 +116,12 @@ class EdgeSAGEModel(nn.Module):
         super().__init__()
         self.dropout = dropout
 
-        # SAGE Encoder (2 layers)
         self.sage1 = SAGEConv(node_feat_dim, hidden_dim)
         self.sage2 = SAGEConv(hidden_dim, hidden_dim)
 
         self.bn1 = nn.BatchNorm1d(hidden_dim)
         self.bn2 = nn.BatchNorm1d(hidden_dim)
 
-        # Edge feature projection
         edge_proj_dim = 32
         self.edge_transform = nn.Sequential(
             nn.Linear(edge_feat_dim, edge_proj_dim),
@@ -165,7 +129,6 @@ class EdgeSAGEModel(nn.Module):
             nn.Dropout(dropout),
         )
 
-        # Edge classifier
         classifier_input_dim = hidden_dim * 2 + edge_proj_dim
         self.classifier = nn.Sequential(
             nn.Linear(classifier_input_dim, 64),
@@ -287,7 +250,6 @@ def train_graphsage(data):
         optimizer.step()
         scheduler.step()
 
-        # Validation
         model.eval()
         with torch.no_grad():
             val_logits = model(data.x.to(DEVICE), data.edge_index.to(DEVICE), data.edge_attr.to(DEVICE))
@@ -329,9 +291,6 @@ def train_graphsage(data):
     return probs, labels
 
 
-# ------------------------------------------------------------------
-# 3. GAT (existing model)
-# ------------------------------------------------------------------
 def load_gat_predictions(data):
     print("\n" + "="*60)
     print(" MODEL UTAMA: GAT (Graph Attention Network)")
@@ -356,11 +315,7 @@ def load_gat_predictions(data):
     return probs, labels
 
 
-# ------------------------------------------------------------------
-# 4. Evaluation Helpers
-# ------------------------------------------------------------------
 def build_cross_tab(labels_binary: np.ndarray, probs: np.ndarray):
-    """Build 2x4 cross-tab: Actual (Normal, Laundering) x Predicted Risk Category."""
     risk_cats = probs_to_risk_categories(probs)
     tab = {"Normal": {}, "Laundering": {}}
     for cat in ["Low", "Moderate", "High", "Critical"]:
@@ -370,12 +325,6 @@ def build_cross_tab(labels_binary: np.ndarray, probs: np.ndarray):
 
 
 def build_pseudo_confusion_matrix(labels_binary: np.ndarray, probs: np.ndarray):
-    """
-    Build a 4x4 confusion matrix by assigning pseudo ground-truth risk categories:
-      Normal      -> Low
-      Laundering  -> Critical
-    This is explicitly for visualization / thesis comparison purposes only.
-    """
     gt_risk = np.where(labels_binary == 0, "Low", "Critical")
     pred_risk = probs_to_risk_categories(probs)
     cats = ["Low", "Moderate", "High", "Critical"]
@@ -405,7 +354,6 @@ def plot_comparison(cross_tabs, pseudo_cms, method_names):
     actual_labels = ["Normal", "Laundering"]
 
     for idx, (name, tab, cm) in enumerate(zip(method_names, cross_tabs, pseudo_cms)):
-        # Top row: 2x4 cross-tab heatmap
         ax1 = axes[0, idx]
         mat = np.array([[tab["Normal"][c] for c in cats],
                         [tab["Laundering"][c] for c in cats]])
@@ -415,7 +363,6 @@ def plot_comparison(cross_tabs, pseudo_cms, method_names):
         ax1.set_xlabel("Predicted Risk Category")
         ax1.set_ylabel("Actual Class")
 
-        # Bottom row: 4x4 pseudo confusion matrix
         ax2 = axes[1, idx]
         sns.heatmap(cm, annot=True, fmt="d", cmap="Blues",
                     xticklabels=cats, yticklabels=cats, ax=ax2, cbar=True)
@@ -430,36 +377,27 @@ def plot_comparison(cross_tabs, pseudo_cms, method_names):
     plt.close()
 
 
-# ------------------------------------------------------------------
-# Main
-# ------------------------------------------------------------------
 def main():
     print("="*60)
     print("  Risk Confusion Matrix — Method Comparison")
     print("  GAT (Main) vs Random Forest vs GraphSAGE")
     print("="*60)
 
-    # Load graph data once
     print("\n[Setup] Loading processed graph data ...")
     data = torch.load(PROC_PATH, weights_only=False)
     print(f"  Nodes: {data.num_nodes:,} | Edges: {data.edge_index.shape[1]:,}")
     print(f"  Test edges: {data.test_mask.sum().item():,}")
 
-    # --- GAT ---
     gat_probs, gat_labels = load_gat_predictions(data)
 
-    # --- Random Forest ---
     rf_probs, rf_labels = train_random_forest()
 
-    # --- GraphSAGE ---
     sage_probs, sage_labels = train_graphsage(data)
 
-    # Sanity check labels alignment
     assert np.array_equal(gat_labels, rf_labels), "Label mismatch between GAT and RF"
     assert np.array_equal(gat_labels, sage_labels), "Label mismatch between GAT and SAGE"
     y_test = gat_labels
 
-    # Build cross-tabs
     methods = [
         ("GAT", gat_probs),
         ("Random Forest", rf_probs),
@@ -482,14 +420,12 @@ def main():
         method_names.append(name)
         print_cross_tab(tab, name)
 
-        # Print pseudo-CM
         print(f"\n{name} — Pseudo 4-Class Confusion Matrix")
         print("-" * 45)
         print(f"{'':>12} | {'Low':>8} {'Mod':>8} {'High':>8} {'Crit':>8}")
         for i, c in enumerate(cats):
             print(f"{c:>12} | {cm[i,0]:>8,} {cm[i,1]:>8,} {cm[i,2]:>8,} {cm[i,3]:>8,}")
 
-    # Save JSON
     comparison = {
         "methods": {}
     }
@@ -504,11 +440,9 @@ def main():
         json.dump(comparison, f, indent=2)
     print(f"\n[Save] Comparison JSON: {out_json}")
 
-    # Plot
     print("\n[Plot] Generating comparison figure ...")
     plot_comparison(cross_tabs, pseudo_cms, method_names)
 
-    # Summary table
     print("\n" + "="*60)
     print(" SUMMARY: Critical Risk Detection (Laundering -> Critical)")
     print("="*60)

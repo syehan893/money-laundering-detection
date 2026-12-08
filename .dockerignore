@@ -4,11 +4,20 @@ frontend/node_modules
 __pycache__
 *.pyc
 
-# Dataset (too large for Docker image)
+# Dataset yang tidak dipakai inference v5
 data/SAML-D.csv
 data/SAML-D_original_backup.csv
+data/raw/SAML-D_original_backup.csv
+data/raw/train_v4.csv
+data/raw/val_v4.csv
+data/raw/test_v4.csv
 SAML-D.csv
 SAML-D_original_backup.csv
+data/results/*.npy
+data/checkpoints/
+_to_delete/
+frontend-next/
+frontend/
 
 # Git
 .git

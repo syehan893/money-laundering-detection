@@ -1,25 +1,3 @@
-"""
-api.py — REST API mandiri untuk menjalankan model secara lokal
-=================================================================
-Berbeda dari `backend/main.py` yang mensyaratkan MongoDB berjalan, modul ini
-memuat model langsung dari berkas dan siap dipakai tanpa basis data. Cocok
-untuk pengembangan lokal dan uji produksi.
-
-Endpoint:
-    GET  /api/health              status sistem & model yang dimuat
-    GET  /api/model-info          versi, threshold, arsitektur, metrik pelatihan
-    GET  /api/metrics             metrik & riwayat pelatihan lengkap
-    POST /api/predict             prediksi dari JSON (satu atau banyak transaksi)
-    POST /api/predict-csv         unggah berkas CSV -> prediksi + penilaian
-    GET  /api/test-files          daftar berkas uji produksi yang tersedia
-    POST /api/test-files/{name}   jalankan salah satu berkas uji bawaan
-
-Menjalankan:
-    python -m backend.api
-    # atau
-    uvicorn backend.api:app --reload --port 8000
-"""
-
 from __future__ import annotations
 
 import io
@@ -39,7 +17,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import backend.config as C
 from backend.ml.inference import REQUIRED_COLUMNS, AMLPredictor, validate_csv
 
-# v5 = ensemble tiga seed yang dilaporkan di naskah (threshold 0,7278).
 MODEL_VERSION = os.getenv("AML_MODEL_VERSION", "v5")
 TEST_FILE_DIR = os.path.join(C.DATA_DIR, "production_test")
 MAX_UPLOAD_ROWS = 50_000
@@ -70,7 +47,6 @@ state = _State()
 
 @app.on_event("startup")
 async def startup() -> None:
-    """Muat model sekali saat server dinyalakan."""
     print(f"\nMemuat model AML (versi {MODEL_VERSION}) ...")
     started = time.time()
     try:
@@ -78,7 +54,7 @@ async def startup() -> None:
         state.loaded_at = time.time()
         print(f"  Model siap dalam {state.loaded_at - started:.1f} detik "
               f"(threshold {state.predictor.threshold:.4f}, perangkat {state.predictor.device})")
-    except Exception as exc:  # noqa: BLE001 - ditampilkan lewat /api/health
+    except Exception as exc:
         state.load_error = str(exc)
         print(f"  GAGAL memuat model: {exc}")
     print("Server siap.\n")
@@ -90,10 +66,7 @@ def _require_predictor() -> AMLPredictor:
     return state.predictor
 
 
-# ─── Skema ────────────────────────────────────────────────────────────────────
 class TransactionIn(BaseModel):
-    """Satu transaksi yang akan dinilai."""
-
     Time: str = Field(..., examples=["14:30:00"])
     Date: str = Field(..., examples=["2022-11-05"])
     Sender_account: str
@@ -110,10 +83,8 @@ class PredictRequest(BaseModel):
     transactions: List[TransactionIn]
 
 
-# ─── Endpoint ─────────────────────────────────────────────────────────────────
 @app.get("/api/health")
 async def health() -> Dict:
-    """Status sistem dan model."""
     ready = state.predictor is not None
     return {
         "status": "ok" if ready else "model_not_loaded",
@@ -133,15 +104,6 @@ def _read_json(path: Optional[str]) -> Dict:
 
 
 def _load_metrics() -> Dict:
-    """
-    Metrik model aktif.
-
-    Untuk versi ensemble (v5), berkas training_metrics hanya memuat model seed
-    42 pada threshold anggaran FPR. Angka uji yang benar -- dan yang dilaporkan
-    di naskah -- adalah milik ensemble pada threshold yang dipilih di data
-    validasi, sehingga bagian evaluasinya ditimpa dengan evaluation_v5.json.
-    Riwayat pelatihan dan hyperparameter tetap dari model seed 42.
-    """
     spec = AMLPredictor.VERSIONS[MODEL_VERSION]
     metrics = _read_json(getattr(C, spec["metrics"]))
     evaluation = _read_json(getattr(C, spec["evaluation"])) if spec.get("evaluation") else {}
@@ -169,7 +131,6 @@ def _load_metrics() -> Dict:
 
 @app.get("/api/model-info")
 async def model_info() -> Dict:
-    """Ringkasan model: arsitektur, threshold, dan metrik uji."""
     predictor = _require_predictor()
     metrics = _load_metrics()
     spec = AMLPredictor.VERSIONS[MODEL_VERSION]
@@ -200,7 +161,6 @@ async def model_info() -> Dict:
 
 @app.get("/api/metrics")
 async def metrics() -> Dict:
-    """Metrik dan riwayat pelatihan lengkap."""
     metrics = _load_metrics()
     if not metrics:
         raise HTTPException(404, "Berkas metrik belum ada. Latih model terlebih dahulu.")
@@ -208,7 +168,6 @@ async def metrics() -> Dict:
 
 
 def _results_payload(results, elapsed: float, source: str) -> Dict:
-    """Bentuk respons seragam untuk seluruh endpoint prediksi."""
     distribution: Dict[str, int] = {"Low": 0, "Moderate": 0, "High": 0, "Critical": 0}
     for r in results:
         distribution[r.risk_category] += 1
@@ -240,7 +199,6 @@ def _results_payload(results, elapsed: float, source: str) -> Dict:
 
 @app.post("/api/predict")
 async def predict(request: PredictRequest) -> Dict:
-    """Prediksi risiko untuk satu atau beberapa transaksi dalam bentuk JSON."""
     predictor = _require_predictor()
     if not request.transactions:
         raise HTTPException(400, "Tidak ada transaksi yang dikirim.")
@@ -253,13 +211,6 @@ async def predict(request: PredictRequest) -> Dict:
 
 @app.post("/api/predict-csv")
 async def predict_csv(file: UploadFile = File(...)) -> Dict:
-    """
-    Unggah berkas CSV lalu jalankan model atas seluruh barisnya.
-
-    Kolom `Is_laundering` bersifat opsional. Bila ada, kolom itu diperlakukan
-    sebagai kunci jawaban untuk menghitung confusion matrix -- bukan sebagai
-    masukan model.
-    """
     predictor = _require_predictor()
 
     if not file.filename or not file.filename.lower().endswith(".csv"):
@@ -268,7 +219,7 @@ async def predict_csv(file: UploadFile = File(...)) -> Dict:
     raw = await file.read()
     try:
         df = pd.read_csv(io.BytesIO(raw))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise HTTPException(400, f"Berkas CSV tidak dapat dibaca: {exc}") from exc
 
     problems = validate_csv(df)
@@ -286,7 +237,6 @@ async def predict_csv(file: UploadFile = File(...)) -> Dict:
 
 @app.get("/api/test-files")
 async def test_files() -> Dict:
-    """Daftar berkas uji produksi bawaan beserta deskripsinya."""
     manifest_path = os.path.join(TEST_FILE_DIR, "manifest.json")
     if not os.path.exists(manifest_path):
         return {"tersedia": False, "berkas": [],
@@ -298,7 +248,6 @@ async def test_files() -> Dict:
 
 @app.post("/api/test-files/{name}")
 async def run_test_file(name: str) -> Dict:
-    """Jalankan salah satu berkas uji bawaan tanpa perlu mengunggah."""
     predictor = _require_predictor()
 
     if "/" in name or "\\" in name or not name.endswith(".csv"):
@@ -315,7 +264,6 @@ async def run_test_file(name: str) -> Dict:
 
 @app.get("/api/graph-stats")
 async def graph_stats() -> Dict:
-    """Statistik struktur graf transaksi."""
     predictor = _require_predictor()
     n_nodes = int(predictor.graph.x.shape[0])
     n_edges = int(predictor.graph.edge_index.shape[1])
@@ -332,4 +280,4 @@ async def graph_stats() -> Dict:
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8000")))

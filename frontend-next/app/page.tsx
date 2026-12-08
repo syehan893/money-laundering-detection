@@ -74,9 +74,11 @@ export default function DashboardPage() {
         <div className="card">
           <div className="stat-label">Versi Model</div>
           <div className="stat-value">{info.version}</div>
+          {/* Jumlah fitur disembunyikan
           <div className="stat-hint">
             {info.graph.node_features} fitur node · {info.graph.edge_features} fitur edge
           </div>
+          */}
         </div>
       </div>
 
@@ -198,9 +200,11 @@ export default function DashboardPage() {
           <Link href="/production-test" className="btn" style={{ display: 'inline-block' }}>
             Jalankan Uji Produksi
           </Link>
+          {/* Prediksi Transaksi disembunyikan
           <Link href="/predict" className="btn btn-ghost" style={{ display: 'inline-block' }}>
             Prediksi Transaksi
           </Link>
+          */}
         </div>
       </div>
     </>

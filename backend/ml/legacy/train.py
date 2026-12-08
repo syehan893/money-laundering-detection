@@ -1,25 +1,3 @@
-"""
-train.py — GAT Training & Evaluation Pipeline (GPU Optimized)
-==================================================================
-Optimized for RTX 3060 (6GB VRAM) + 16GB RAM:
-  - Mixed Precision (AMP) -> ~40% less VRAM
-  - VRAM capped at 95% -> leaves room for OS/display
-  - Edge mini-batching -> controls memory per step
-  - gc + cache clearing between epochs
-  - Lower CPU thread count -> system stays responsive
-
-Improvements in this version:
-  - Reproducible seeding via backend.ml.utils.set_seed
-  - Cost-sensitive FocalLoss with FN cost weighting
-  - Hard-example mining to focus on false negatives/positives
-  - Constraint-based threshold selection (FPR/FNR < 0.1%)
-  - Logging to logs/training.log and console
-  - Checkpointing: best, last, and periodic checkpoints
-
-Usage:
-    python -m backend.ml.legacy.train
-"""
-
 import gc
 import json
 import logging
@@ -30,7 +8,6 @@ import time
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
-# Reduce CUDA memory fragmentation (helpful for RTX 3060 with large graphs)
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 
 import joblib
@@ -47,7 +24,6 @@ from sklearn.metrics import (
     recall_score,
 )
 
-# Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from backend.ml.legacy.model import EdgeGATModel, FocalLoss, count_parameters, get_risk_category
@@ -105,7 +81,6 @@ from backend.config import (
     WEIGHT_DECAY,
 )
 
-# ─── Logging Setup ────────────────────────────────────────────────────────────
 LOG_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "logs")
 os.makedirs(LOG_DIR, exist_ok=True)
 LOG_PATH = os.path.join(LOG_DIR, "training.log")
@@ -120,28 +95,15 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# ─── Resource Limits ──────────────────────────────────────────────────────────
 torch.set_num_threads(4)
 torch.set_num_interop_threads(2)
 
 
-# ─── Balanced Sampling & Hard Mining ──────────────────────────────────────────
 def get_balanced_edge_indices(
     y: torch.Tensor,
     mask: torch.Tensor,
     oversample_ratio: float = 3.0,
 ) -> torch.Tensor:
-    """
-    Balanced edge sampling with minority oversampling.
-
-    Args:
-        y: Edge labels.
-        mask: Boolean mask (e.g., train_mask).
-        oversample_ratio: Number of negatives per positive.
-
-    Returns:
-        Tensor of sampled edge indices.
-    """
     mask_indices = mask.nonzero(as_tuple=True)[0]
     labels = y[mask_indices]
 
@@ -169,28 +131,10 @@ def get_hard_example_indices(
     ratio: float = 0.3,
     top_k_per_class: Optional[int] = None,
 ) -> torch.Tensor:
-    """
-    Identify hard examples from a previous evaluation.
-
-    Hard examples are:
-      - False negatives: laundering edges with low predicted probability.
-      - False positives: normal edges with high predicted probability.
-
-    Args:
-        y: Edge labels.
-        mask: Mask selecting edges to consider.
-        probs: Predicted probabilities.
-        ratio: Fraction of positives/negatives to return.
-        top_k_per_class: If set, cap the number of hard examples per class.
-
-    Returns:
-        Tensor of hard edge indices.
-    """
     mask_indices = mask.nonzero(as_tuple=True)[0]
     labels = y[mask_indices].cpu().numpy()
     p = probs[mask_indices].cpu().numpy()
 
-    # False negatives: label=1 but predicted low
     fn_mask = (labels == 1)
     fn_indices = mask_indices[fn_mask]
     fn_scores = p[fn_mask]
@@ -202,7 +146,6 @@ def get_hard_example_indices(
     else:
         fn_hard = torch.tensor([], dtype=torch.long)
 
-    # False positives: label=0 but predicted high
     fp_mask = (labels == 0)
     fp_indices = mask_indices[fp_mask]
     fp_scores = p[fp_mask]
@@ -223,7 +166,6 @@ def mix_with_hard_examples(
     hard_indices: torch.Tensor,
     hard_ratio: float = 0.3,
 ) -> torch.Tensor:
-    """Replace a fraction of base indices with hard examples."""
     if len(hard_indices) == 0:
         return base_indices
 
@@ -237,7 +179,6 @@ def mix_with_hard_examples(
     return mixed[torch.randperm(len(mixed))]
 
 
-# ─── Training Step ────────────────────────────────────────────────────────────
 def train_one_epoch(
     model: EdgeGATModel,
     data,
@@ -250,17 +191,9 @@ def train_one_epoch(
     hard_indices: Optional[torch.Tensor] = None,
     hard_ratio: float = 0.0,
 ) -> Tuple[float, torch.Tensor]:
-    """
-    Train one epoch with AMP + balanced sampling + optional hard mining.
-
-    Returns:
-        (avg_loss, logits_full) where logits_full are predictions on all edges
-        (needed for hard mining in next epoch).
-    """
     model.train()
     optimizer.zero_grad(set_to_none=True)
 
-    # Forward on full graph once to get logits for hard mining next epoch
     with torch.amp.autocast("cuda", enabled=(use_amp and device.type == "cuda")):
         logits_full = model(
             data.x.to(device),
@@ -293,7 +226,6 @@ def train_one_epoch(
     return loss.item(), logits_full.detach()
 
 
-# ─── Checkpointing ────────────────────────────────────────────────────────────
 def save_checkpoint(
     model: EdgeGATModel,
     optimizer: optim.Optimizer,
@@ -303,7 +235,6 @@ def save_checkpoint(
     metrics: Dict,
     path: str,
 ) -> None:
-    """Save a training checkpoint."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     checkpoint = {
         "epoch": epoch,
@@ -324,7 +255,6 @@ def load_checkpoint(
     scaler: Optional[torch.amp.GradScaler] = None,
     device: torch.device = torch.device("cpu"),
 ) -> int:
-    """Load a checkpoint and return the epoch to resume from."""
     checkpoint = torch.load(path, map_location=device, weights_only=False)
     model.load_state_dict(checkpoint["model_state_dict"])
     if optimizer is not None and "optimizer_state_dict" in checkpoint:
@@ -336,34 +266,25 @@ def load_checkpoint(
     return checkpoint.get("epoch", 0)
 
 
-# ─── Metric Scoring for Early Stopping ────────────────────────────────────────
 def constraint_score(
     fpr: float,
     fnr: float,
     max_fpr: float = MAX_FPR,
     max_fnr: float = MAX_FNR,
 ) -> float:
-    """
-    Reward thresholds/models that satisfy both constraints.
-    Returns a higher score when both FPR and FNR are below thresholds.
-    """
     fpr_penalty = max(0.0, fpr - max_fpr)
     fnr_penalty = max(0.0, fnr - max_fnr)
-    # Higher is better; base score = 1 - sum of normalized penalties
     return 1.0 - (fpr_penalty + fnr_penalty)
 
 
-# ─── Main Training Loop ───────────────────────────────────────────────────────
 def main():
     logger.info("=" * 60)
     logger.info("AML Detection — GAT Training (GPU Optimized)")
     logger.info("=" * 60)
 
-    # Reproducibility
     set_seed(SEED)
     logger.info(f"Random seed set to {SEED}")
 
-    # ── Load Data ──
     logger.info("[1/6] Loading processed data ...")
     if not os.path.exists(DATA_PATH):
         logger.error(f"  {DATA_PATH} not found! Run data_pipeline.py first.")
@@ -383,11 +304,9 @@ def main():
     test_sz = int(data.test_mask.sum().item())
     logger.info(f"  Split sizes: train={train_sz:,} | val={val_sz:,} | test={test_sz:,}")
 
-    # ── Device ──
     device = get_device()
     use_amp = device.type == "cuda"
 
-    # ── Model ──
     logger.info("\n[2/6] Initializing EdgeGATModel ...")
     model = EdgeGATModel(
         node_feat_dim=NODE_FEAT_DIM,
@@ -405,7 +324,6 @@ def main():
         logger.info(f"  VRAM after model load: {get_memory_usage_mb(device):.0f} MB")
         torch.cuda.empty_cache()
 
-    # ── Warm start from existing checkpoint (optional) ──
     if WARM_START_FROM_CHECKPOINT and os.path.exists(MODEL_PATH):
         try:
             logger.info(f"  Warm-starting from existing checkpoint: {MODEL_PATH}")
@@ -415,7 +333,6 @@ def main():
             logger.warning(f"  Could not warm-start from checkpoint (architecture mismatch?): {e}")
             logger.warning("  Continuing with randomly initialized weights.")
 
-    # ── Loss, Optimizer, Scheduler, Scaler ──
     criterion = FocalLoss(
         alpha=FOCAL_ALPHA,
         gamma=FOCAL_GAMMA,
@@ -430,7 +347,6 @@ def main():
     )
     grad_scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
-    # ── Training Loop ──
     oversample_ratio = 5.0
     logger.info(
         f"\n[3/6] Training (epochs={EPOCHS}, patience={PATIENCE}, AMP={'ON' if use_amp else 'OFF'}) ..."
@@ -447,7 +363,6 @@ def main():
     history: List[Dict] = []
     hard_indices: Optional[torch.Tensor] = None
 
-    # Checkpoint paths
     checkpoint_dir = os.path.join(os.path.dirname(MODEL_PATH), "checkpoints")
     best_ckpt = os.path.join(checkpoint_dir, "best_checkpoint.pt")
     last_ckpt = os.path.join(checkpoint_dir, "last_checkpoint.pt")
@@ -455,7 +370,6 @@ def main():
     for epoch in range(1, EPOCHS + 1):
         t0 = time.time()
 
-        # Determine if we use hard mining this epoch
         use_hard_mining = (
             HARD_MINING_ENABLED
             and epoch >= HARD_MINING_START_EPOCH
@@ -470,11 +384,9 @@ def main():
             hard_ratio=HARD_MINING_RATIO if use_hard_mining else 0.0,
         )
 
-        # Validation
         val_metrics = evaluate_model(model, data, data.val_mask, criterion, device, use_amp=use_amp)
         scheduler.step()
 
-        # Constraint-based threshold selection on validation
         val_threshold, val_constraint_metrics = find_threshold_with_constraints(
             val_metrics["preds"],
             val_metrics["labels"],
@@ -512,14 +424,12 @@ def main():
                 f"{vram_mb:5.0f}M | {format_time(elapsed)}"
             )
 
-        # Prepare hard examples for next epoch (based on train logits)
         if HARD_MINING_ENABLED and epoch >= HARD_MINING_START_EPOCH - 1:
             train_probs = torch.sigmoid(train_logits).cpu()
             hard_indices = get_hard_example_indices(
                 data.y, data.train_mask, train_probs, ratio=HARD_MINING_RATIO
             )
 
-        # Save best model based on constraint score (then F1 tie-breaker)
         improved = False
         if val_score > best_score:
             improved = True
@@ -540,7 +450,6 @@ def main():
         else:
             patience_counter += 1
 
-        # Always save last checkpoint
         save_checkpoint(
             model, optimizer, scheduler, grad_scaler, epoch,
             {"best_score": best_score, "best_epoch": best_epoch},
@@ -551,18 +460,15 @@ def main():
             logger.info(f"\n  Early stopping at epoch {epoch} (best: {best_epoch})")
             break
 
-        # Memory cleanup
         gc.collect()
         if device.type == "cuda":
             torch.cuda.empty_cache()
 
     logger.info(f"\n  Best Val Constraint Score: {best_score:.6f} at epoch {best_epoch}")
 
-    # ── Test Evaluation ──
     logger.info("\n[4/6] Test evaluation ...")
     model.load_state_dict(torch.load(MODEL_PATH, map_location=device, weights_only=True))
 
-    # Use validation to select threshold, then apply to test
     val_eval = evaluate_model(model, data, data.val_mask, criterion, device, use_amp=use_amp)
     optimal_thresh, val_constraint = find_threshold_with_constraints(
         val_eval["preds"],
@@ -597,7 +503,6 @@ def main():
         bar = "█" * int(pct / 2)
         logger.info(f"  {cat:>10}: {count:>8,}  ({pct:5.2f}%) {bar}")
 
-    # ── Save ──
     logger.info("\n[5/6] Saving outputs ...")
     metrics_output = {
         "best_epoch": best_epoch,
@@ -642,12 +547,10 @@ def main():
     logger.info(f"  Metrics: {METRICS_PATH}")
     logger.info(f"  Logs: {LOG_PATH}")
 
-    # Final cleanup
     gc.collect()
     if device.type == "cuda":
         torch.cuda.empty_cache()
 
-    # ── Populate MongoDB ──
     logger.info("\n[6/6] Populating MongoDB ...")
     try:
         populate_mongodb(model, data, metrics_output, device)
@@ -659,9 +562,7 @@ def main():
     return metrics_output
 
 
-# ─── MongoDB Population ──────────────────────────────────────────────────────
 def populate_mongodb(model, data, metrics_output, device):
-    """Run inference on all transactions and populate MongoDB collections."""
     from backend.database import get_sync_db, setup_sync_indexes, close_sync_db
 
     db = get_sync_db()

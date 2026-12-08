@@ -5,22 +5,19 @@ from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.enum.shapes import MSO_SHAPE
 
-# Create presentation
 prs = Presentation()
 prs.slide_width = Inches(13.333)
 prs.slide_height = Inches(7.5)
 
 def add_title_slide(prs, title, subtitle):
-    slide_layout = prs.slide_layouts[6]  # blank
+    slide_layout = prs.slide_layouts[6]
     slide = prs.slides.add_slide(slide_layout)
     
-    # Background shape
     bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
     bg.fill.solid()
-    bg.fill.fore_color.rgb = RGBColor(0x0F, 0x17, 0x2A)  # dark navy
+    bg.fill.fore_color.rgb = RGBColor(0x0F, 0x17, 0x2A)
     bg.line.fill.background()
     
-    # Title
     title_box = slide.shapes.add_textbox(Inches(0.5), Inches(2.5), Inches(12.333), Inches(1.5))
     tf = title_box.text_frame
     p = tf.paragraphs[0]
@@ -30,7 +27,6 @@ def add_title_slide(prs, title, subtitle):
     p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
     p.alignment = PP_ALIGN.CENTER
     
-    # Subtitle
     sub_box = slide.shapes.add_textbox(Inches(0.5), Inches(4.2), Inches(12.333), Inches(1))
     tf = sub_box.text_frame
     p = tf.paragraphs[0]
@@ -39,7 +35,6 @@ def add_title_slide(prs, title, subtitle):
     p.font.color.rgb = RGBColor(0x94, 0xA3, 0xB8)
     p.alignment = PP_ALIGN.CENTER
     
-    # Accent bar
     bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(5.5), Inches(5.3), Inches(2.333), Inches(0.05))
     bar.fill.solid()
     bar.fill.fore_color.rgb = RGBColor(0x3B, 0x82, 0xF6)
@@ -51,19 +46,16 @@ def add_content_slide(prs, title, bullets, note=None, accent_color=RGBColor(0x3B
     slide_layout = prs.slide_layouts[6]
     slide = prs.slides.add_slide(slide_layout)
     
-    # White background
     bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
     bg.fill.solid()
     bg.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
     bg.line.fill.background()
     
-    # Accent header bar
     header = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, Inches(1.2))
     header.fill.solid()
     header.fill.fore_color.rgb = accent_color
     header.line.fill.background()
     
-    # Title
     title_box = slide.shapes.add_textbox(Inches(0.5), Inches(0.25), Inches(12.333), Inches(0.8))
     tf = title_box.text_frame
     p = tf.paragraphs[0]
@@ -72,7 +64,6 @@ def add_content_slide(prs, title, bullets, note=None, accent_color=RGBColor(0x3B
     p.font.bold = True
     p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
     
-    # Content
     content_box = slide.shapes.add_textbox(Inches(0.7), Inches(1.6), Inches(12), Inches(5.5))
     tf = content_box.text_frame
     tf.word_wrap = True
@@ -122,12 +113,12 @@ def add_diagram_slide(prs, title, steps, note=None):
     p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
     
     colors = [
-        RGBColor(0x3B, 0x82, 0xF6),  # blue
-        RGBColor(0x10, 0xB9, 0x81),  # green
-        RGBColor(0xF5, 0x9E, 0x0B),  # yellow
-        RGBColor(0xEF, 0x44, 0x44),  # red
-        RGBColor(0x8B, 0x5C, 0xF6),  # purple
-        RGBColor(0x06, 0xB6, 0xD4),  # cyan
+        RGBColor(0x3B, 0x82, 0xF6),
+        RGBColor(0x10, 0xB9, 0x81),
+        RGBColor(0xF5, 0x9E, 0x0B),
+        RGBColor(0xEF, 0x44, 0x44),
+        RGBColor(0x8B, 0x5C, 0xF6),
+        RGBColor(0x06, 0xB6, 0xD4),
     ]
     
     n = len(steps)
@@ -137,14 +128,12 @@ def add_diagram_slide(prs, title, steps, note=None):
     for i, (step_title, step_desc) in enumerate(steps):
         x = start_x + i * (box_width + Inches(0.15))
         
-        # Box
         box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, Inches(1.5), box_width, Inches(4.5))
         box.fill.solid()
         box.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
         box.line.color.rgb = colors[i % len(colors)]
         box.line.width = Pt(3)
         
-        # Number circle
         circle = slide.shapes.add_shape(MSO_SHAPE.OVAL, x + box_width/2 - Inches(0.3), Inches(1.2), Inches(0.6), Inches(0.6))
         circle.fill.solid()
         circle.fill.fore_color.rgb = colors[i % len(colors)]
@@ -159,7 +148,6 @@ def add_diagram_slide(prs, title, steps, note=None):
         p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
         p.alignment = PP_ALIGN.CENTER
         
-        # Step title
         st_box = slide.shapes.add_textbox(x + Inches(0.1), Inches(2.0), box_width - Inches(0.2), Inches(0.6))
         tf = st_box.text_frame
         p = tf.paragraphs[0]
@@ -169,7 +157,6 @@ def add_diagram_slide(prs, title, steps, note=None):
         p.font.color.rgb = colors[i % len(colors)]
         p.alignment = PP_ALIGN.CENTER
         
-        # Step description
         sd_box = slide.shapes.add_textbox(x + Inches(0.15), Inches(2.6), box_width - Inches(0.3), Inches(3.0))
         tf = sd_box.text_frame
         tf.word_wrap = True
@@ -179,7 +166,6 @@ def add_diagram_slide(prs, title, steps, note=None):
         p.font.color.rgb = RGBColor(0x33, 0x33, 0x33)
         p.alignment = PP_ALIGN.CENTER
         
-        # Arrow between boxes (except last)
         if i < n - 1:
             arrow_x = x + box_width + Inches(0.02)
             arrow = slide.shapes.add_shape(MSO_SHAPE.RIGHT_ARROW, arrow_x, Inches(3.2), Inches(0.12), Inches(0.3))
@@ -199,16 +185,10 @@ def add_diagram_slide(prs, title, steps, note=None):
     
     return slide
 
-# ==========================================
-# SLIDE 1: Title
-# ==========================================
 add_title_slide(prs, 
     "AML Guard", 
     "Deteksi Pencucian Uang dengan AI & Graph Neural Network\nMuhammad Syehan")
 
-# ==========================================
-# SLIDE 2: Masalah
-# ==========================================
 add_content_slide(prs,
     "Apa Masalah yang Diselesaikan?",
     [
@@ -221,9 +201,6 @@ add_content_slide(prs,
     "Analogi: Seperti mencari jarum di tumpukan jerami — tapi jarumnya berubah bentuk setiap hari",
     RGBColor(0xEF, 0x44, 0x44))
 
-# ==========================================
-# SLIDE 3: Data Transaksi
-# ==========================================
 add_content_slide(prs,
     "Data Apa yang Digunakan?",
     [
@@ -236,9 +213,6 @@ add_content_slide(prs,
     "Bayangkan: 1 juta struk transfer bank yang harus disortir satu per satu oleh detektif",
     RGBColor(0x3B, 0x82, 0xF6))
 
-# ==========================================
-# SLIDE 4: Big Picture Flow Diagram
-# ==========================================
 add_diagram_slide(prs,
     "Alur Kerja Sistem — Dari Data ke Klasifikasi",
     [
@@ -251,9 +225,6 @@ add_diagram_slide(prs,
     ],
     "Sama seperti: Detektif belajar dari kasus lama → menilai kasus baru → laporkan ke meja kerja")
 
-# ==========================================
-# SLIDE 5: Step 1 - Data Preparation
-# ==========================================
 add_content_slide(prs,
     "Tahap 1: Persiapan Data (Preprocessing)",
     [
@@ -266,9 +237,6 @@ add_content_slide(prs,
     "Seperti membuat 'kartu identitas' untuk setiap pemilik rekening berdasarkan riwayat transaksi",
     RGBColor(0x10, 0xB9, 0x81))
 
-# ==========================================
-# SLIDE 6: Step 2 - Graph Construction
-# ==========================================
 add_content_slide(prs,
     "Tahap 2: Membangun Jaringan Transaksi (Graph)",
     [
@@ -281,9 +249,6 @@ add_content_slide(prs,
     "Analogi: Seperti peta jaringan narkoba — titik = orang, garis = transaksi antar orang",
     RGBColor(0x8B, 0x5C, 0xF6))
 
-# ==========================================
-# SLIDE 7: Step 3 - GAT Model
-# ==========================================
 add_content_slide(prs,
     "Tahap 3: AI Belajar dengan Graph Attention Network (GAT)",
     [
@@ -296,9 +261,6 @@ add_content_slide(prs,
     "Seperti detektif yang wawancara semua tetangga: 'Apa yang kamu tahu tentang orang ini?' lalu merangkum",
     RGBColor(0x06, 0xB6, 0xD4))
 
-# ==========================================
-# SLIDE 8: Step 4 - Classification
-# ==========================================
 add_content_slide(prs,
     "Tahap 4: Klasifikasi Risiko — Dari Angka ke Kategori",
     [
@@ -312,9 +274,6 @@ add_content_slide(prs,
     "Seperti termometer: 0% = suhu normal, 100% = panas membara → segera tangani!",
     RGBColor(0xF5, 0x9E, 0x0B))
 
-# ==========================================
-# SLIDE 9: Results
-# ==========================================
 add_content_slide(prs,
     "Hasil & Performa Model",
     [
@@ -328,9 +287,6 @@ add_content_slide(prs,
     "Dari 500.000 transaksi, cuma 187 yang salah dianggap jahat (false alarm) dan 296 yang lolos",
     RGBColor(0x10, 0xB9, 0x81))
 
-# ==========================================
-# SLIDE 10: Dashboard
-# ==========================================
 add_content_slide(prs,
     "Dashboard AML Guard — Apa yang Dilihat Analis?",
     [
@@ -343,9 +299,6 @@ add_content_slide(prs,
     "Meja kerja analis bank — semua informasi dalam satu layar, tanpa hitung manual",
     RGBColor(0x3B, 0x82, 0xF6))
 
-# ==========================================
-# SLIDE 11: Summary
-# ==========================================
 add_content_slide(prs,
     "Kesimpulan: Dari Data ke Deteksi",
     [
@@ -359,9 +312,6 @@ add_content_slide(prs,
     "AI tidak menggantikan manusia — AI membantu manusia fokus pada transaksi yang benar-benar mencurigakan",
     RGBColor(0x1E, 0x29, 0x3B))
 
-# ==========================================
-# SLIDE 12: Patterns
-# ==========================================
 add_content_slide(prs,
     "5 Pola Pencucian Uang yang Terdeteksi",
     [
@@ -375,7 +325,6 @@ add_content_slide(prs,
     RGBColor(0xEF, 0x44, 0x44))
 
 def add_flowchart_slide_simple(prs, title, steps, colors_list, note=None):
-    """Simple flowchart with big boxes and clear arrows - for normies"""
     slide_layout = prs.slide_layouts[6]
     slide = prs.slides.add_slide(slide_layout)
     
@@ -458,7 +407,6 @@ def add_flowchart_slide_simple(prs, title, steps, colors_list, note=None):
     return slide
 
 def add_flowchart_slide_core(prs, title, steps, note=None):
-    """Core engine flowchart - shows the main processing pipeline"""
     slide_layout = prs.slide_layouts[6]
     slide = prs.slides.add_slide(slide_layout)
     
@@ -561,7 +509,6 @@ def add_flowchart_slide_core(prs, title, steps, note=None):
     return slide
 
 def add_flowchart_slide_technical(prs, title, layers, note=None):
-    """Technical flowchart with detailed component names"""
     slide_layout = prs.slide_layouts[6]
     slide = prs.slides.add_slide(slide_layout)
     
@@ -639,9 +586,6 @@ def add_flowchart_slide_technical(prs, title, layers, note=None):
     
     return slide
 
-# ==========================================
-# SLIDE 13: Flowchart 1 - Simple (Normie-friendly)
-# ==========================================
 add_flowchart_slide_simple(prs,
     "Flowchart Sederhana: Dari Data ke Klasifikasi Risiko",
     [
@@ -654,9 +598,6 @@ add_flowchart_slide_simple(prs,
     [RGBColor(0x3B, 0x82, 0xF6), RGBColor(0x10, 0xB9, 0x81), RGBColor(0xF5, 0x9E, 0x0B), RGBColor(0xEF, 0x44, 0x44), RGBColor(0x8B, 0x5C, 0xF6)],
     "Seperti: Sortir struk bank → buat profil tiap orang → gambar peta jaringan → detektif AI menilai → kasus diurutkan risiko")
 
-# ==========================================
-# SLIDE 14: Flowchart 2 - Core Engine
-# ==========================================
 add_flowchart_slide_core(prs,
     "Core Engine: Alur Pemrosesan Utama",
     [
@@ -669,9 +610,6 @@ add_flowchart_slide_core(prs,
     ],
     "Arsitektur pipa pemrosesan: data masuk → fitur dihitung → graph dibangun → model GAT dilatih → hasil disimpan → siap untuk prediksi real-time")
 
-# ==========================================
-# SLIDE 15: Flowchart 3 - Technical Deep Dive
-# ==========================================
 add_flowchart_slide_technical(prs,
     "Technical Flowchart: Komponen & Teknologi Detail",
     [
@@ -686,7 +624,6 @@ add_flowchart_slide_technical(prs,
     "Stack: Python backend + PyTorch Geometric untuk GNN + FastAPI untuk API + React frontend + MongoDB untuk persistence")
 
 def add_visualization_slide_data_to_graph(prs):
-    """Visualize how one transaction becomes part of a graph network"""
     slide_layout = prs.slide_layouts[6]
     slide = prs.slides.add_slide(slide_layout)
     
@@ -708,7 +645,6 @@ def add_visualization_slide_data_to_graph(prs):
     p.font.bold = True
     p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
     
-    # LEFT: CSV Row representation
     csv_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.5), Inches(1.3), Inches(3.5), Inches(2.8))
     csv_box.fill.solid()
     csv_box.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -747,13 +683,11 @@ def add_visualization_slide_data_to_graph(prs):
         p.font.color.rgb = RGBColor(0x33, 0x33, 0x33)
         p.space_after = Pt(4)
     
-    # Arrow 1
     arrow1 = slide.shapes.add_shape(MSO_SHAPE.RIGHT_ARROW, Inches(4.1), Inches(2.4), Inches(0.6), Inches(0.3))
     arrow1.fill.solid()
     arrow1.fill.fore_color.rgb = RGBColor(0x94, 0xA3, 0xB8)
     arrow1.line.fill.background()
     
-    # MIDDLE: Feature extraction
     feat_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(4.8), Inches(1.3), Inches(3.5), Inches(2.8))
     feat_box.fill.solid()
     feat_box.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -794,13 +728,11 @@ def add_visualization_slide_data_to_graph(prs):
         p.font.color.rgb = RGBColor(0x33, 0x33, 0x33)
         p.space_after = Pt(3)
     
-    # Arrow 2
     arrow2 = slide.shapes.add_shape(MSO_SHAPE.RIGHT_ARROW, Inches(8.4), Inches(2.4), Inches(0.6), Inches(0.3))
     arrow2.fill.solid()
     arrow2.fill.fore_color.rgb = RGBColor(0x94, 0xA3, 0xB8)
     arrow2.line.fill.background()
     
-    # RIGHT: Graph visualization
     graph_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(9.1), Inches(1.3), Inches(3.7), Inches(2.8))
     graph_box.fill.solid()
     graph_box.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -816,8 +748,6 @@ def add_visualization_slide_data_to_graph(prs):
     p.font.color.rgb = RGBColor(0xF5, 0x9E, 0x0B)
     p.alignment = PP_ALIGN.CENTER
     
-    # Draw simple nodes and edges visually
-    # Node A (sender)
     node_a = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(9.8), Inches(2.0), Inches(0.6), Inches(0.6))
     node_a.fill.solid()
     node_a.fill.fore_color.rgb = RGBColor(0x3B, 0x82, 0xF6)
@@ -832,7 +762,6 @@ def add_visualization_slide_data_to_graph(prs):
     p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
     p.alignment = PP_ALIGN.CENTER
     
-    # Node B (receiver)
     node_b = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(11.8), Inches(2.0), Inches(0.6), Inches(0.6))
     node_b.fill.solid()
     node_b.fill.fore_color.rgb = RGBColor(0xEF, 0x44, 0x44)
@@ -847,13 +776,11 @@ def add_visualization_slide_data_to_graph(prs):
     p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
     p.alignment = PP_ALIGN.CENTER
     
-    # Edge arrow between nodes
     edge_arrow = slide.shapes.add_shape(MSO_SHAPE.RIGHT_ARROW, Inches(10.45), Inches(2.18), Inches(1.3), Inches(0.24))
     edge_arrow.fill.solid()
     edge_arrow.fill.fore_color.rgb = RGBColor(0x94, 0xA3, 0xB8)
     edge_arrow.line.fill.background()
     
-    # Edge label
     edge_label = slide.shapes.add_textbox(Inches(10.3), Inches(2.5), Inches(1.5), Inches(0.3))
     tf = edge_label.text_frame
     p = tf.paragraphs[0]
@@ -862,7 +789,6 @@ def add_visualization_slide_data_to_graph(prs):
     p.font.color.rgb = RGBColor(0x64, 0x70, 0x8B)
     p.alignment = PP_ALIGN.CENTER
     
-    # More nodes around
     node_c = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(9.5), Inches(3.0), Inches(0.4), Inches(0.4))
     node_c.fill.solid()
     node_c.fill.fore_color.rgb = RGBColor(0x10, 0xB9, 0x81)
@@ -873,7 +799,6 @@ def add_visualization_slide_data_to_graph(prs):
     node_d.fill.fore_color.rgb = RGBColor(0x10, 0xB9, 0x81)
     node_d.line.fill.background()
     
-    # Small edges
     se1 = slide.shapes.add_shape(MSO_SHAPE.LINE_INVERSE, Inches(9.7), Inches(2.55), Inches(0.3), Inches(0.5))
     se1.line.color.rgb = RGBColor(0x94, 0xA3, 0xB8)
     se1.line.width = Pt(1)
@@ -890,7 +815,6 @@ def add_visualization_slide_data_to_graph(prs):
     p.font.color.rgb = RGBColor(0x64, 0x70, 0x8B)
     p.alignment = PP_ALIGN.CENTER
     
-    # BOTTOM: Explanation
     explain_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.5), Inches(4.4), Inches(12.333), Inches(2.6))
     explain_box.fill.solid()
     explain_box.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -929,7 +853,6 @@ def add_visualization_slide_data_to_graph(prs):
 
 
 def add_visualization_slide_attention(prs):
-    """Visualize GAT attention mechanism"""
     slide_layout = prs.slide_layouts[6]
     slide = prs.slides.add_slide(slide_layout)
     
@@ -951,7 +874,6 @@ def add_visualization_slide_attention(prs):
     p.font.bold = True
     p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
     
-    # Central node
     center = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(5.8), Inches(2.2), Inches(1.0), Inches(1.0))
     center.fill.solid()
     center.fill.fore_color.rgb = RGBColor(0xEF, 0x44, 0x44)
@@ -966,7 +888,6 @@ def add_visualization_slide_attention(prs):
     p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
     p.alignment = PP_ALIGN.CENTER
     
-    # Neighbor nodes - now with delta time included
     neighbors = [
         (Inches(3.5), Inches(1.2), "501", "$15K", "30 min", "0.4%"),
         (Inches(3.5), Inches(2.6), "502", "$25K", "25 min", "0.9%"),
@@ -976,7 +897,6 @@ def add_visualization_slide_attention(prs):
     ]
     
     for nx, ny, label, amount, dt, alpha in neighbors:
-        # Node
         node = slide.shapes.add_shape(MSO_SHAPE.OVAL, nx, ny, Inches(0.7), Inches(0.7))
         node.fill.solid()
         if label == "SELF":
@@ -994,7 +914,6 @@ def add_visualization_slide_attention(prs):
         p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
         p.alignment = PP_ALIGN.CENTER
         
-        # Connection line to center
         if label == "SELF":
             line = slide.shapes.add_shape(MSO_SHAPE.LINE_INVERSE, nx + Inches(0.35), ny - Inches(0.35), Inches(0.7), Inches(0.7))
         elif nx < Inches(5.8):
@@ -1004,7 +923,6 @@ def add_visualization_slide_attention(prs):
         line.line.color.rgb = RGBColor(0x94, 0xA3, 0xB8)
         line.line.width = Pt(2)
         
-        # Label with amount, delta time, and alpha
         alpha_box = slide.shapes.add_textbox(nx - Inches(0.4), ny + Inches(0.75), Inches(1.5), Inches(0.5))
         tf = alpha_box.text_frame
         tf.word_wrap = True
@@ -1019,14 +937,13 @@ def add_visualization_slide_attention(prs):
         p.font.size = Pt(11)
         p.font.bold = True
         if label == "701":
-            p.font.color.rgb = RGBColor(0xEF, 0x44, 0x44)  # red for high attention
+            p.font.color.rgb = RGBColor(0xEF, 0x44, 0x44)
         elif label == "SELF":
-            p.font.color.rgb = RGBColor(0xF5, 0x9E, 0x0B)  # yellow for self
+            p.font.color.rgb = RGBColor(0xF5, 0x9E, 0x0B)
         else:
-            p.font.color.rgb = RGBColor(0x3B, 0x82, 0xF6)  # blue for normal
+            p.font.color.rgb = RGBColor(0x3B, 0x82, 0xF6)
         p.alignment = PP_ALIGN.CENTER
     
-    # Formula box
     formula_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.5), Inches(1.3), Inches(3.0), Inches(1.8))
     formula_box.fill.solid()
     formula_box.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -1070,7 +987,6 @@ def add_visualization_slide_attention(prs):
             p.font.color.rgb = RGBColor(0x33, 0x33, 0x33)
         p.space_after = Pt(2)
     
-    # Result box
     result_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(9.8), Inches(1.3), Inches(3.0), Inches(1.8))
     result_box.fill.solid()
     result_box.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -1110,7 +1026,6 @@ def add_visualization_slide_attention(prs):
             p.font.color.rgb = RGBColor(0x33, 0x33, 0x33)
         p.space_after = Pt(3)
     
-    # Bottom explanation
     explain_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.5), Inches(4.5), Inches(12.333), Inches(2.5))
     explain_box.fill.solid()
     explain_box.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -1155,7 +1070,6 @@ def add_visualization_slide_attention(prs):
 
 
 def add_visualization_slide_probability(prs):
-    """Visualize probability to risk category conversion"""
     slide_layout = prs.slide_layouts[6]
     slide = prs.slides.add_slide(slide_layout)
     
@@ -1177,43 +1091,36 @@ def add_visualization_slide_probability(prs):
     p.font.bold = True
     p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
     
-    # Probability bar
     bar_y = Inches(1.4)
     bar_width = Inches(11.5)
     bar_height = Inches(0.6)
     bar_x = Inches(0.9)
     
-    # Background bar
     bg_bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, bar_x, bar_y, bar_width, bar_height)
     bg_bar.fill.solid()
     bg_bar.fill.fore_color.rgb = RGBColor(0xE2, 0xE8, 0xF0)
     bg_bar.line.fill.background()
     
-    # Green section (0-30%)
     green = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, bar_x, bar_y, Inches(3.45), bar_height)
     green.fill.solid()
     green.fill.fore_color.rgb = RGBColor(0x10, 0xB9, 0x81)
     green.line.fill.background()
     
-    # Yellow section (30-70%)
     yellow = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, bar_x + Inches(3.45), bar_y, Inches(4.6), bar_height)
     yellow.fill.solid()
     yellow.fill.fore_color.rgb = RGBColor(0xF5, 0x9E, 0x0B)
     yellow.line.fill.background()
     
-    # Red section (70-90%)
     red = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, bar_x + Inches(8.05), bar_y, Inches(2.3), bar_height)
     red.fill.solid()
     red.fill.fore_color.rgb = RGBColor(0xEF, 0x44, 0x44)
     red.line.fill.background()
     
-    # Black section (90-100%)
     black = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, bar_x + Inches(10.35), bar_y, Inches(1.15), bar_height)
     black.fill.solid()
     black.fill.fore_color.rgb = RGBColor(0x1E, 0x29, 0x3B)
     black.line.fill.background()
     
-    # Labels on bar
     labels = [("0%", 0), ("30%", 3.45), ("70%", 8.05), ("90%", 10.35), ("100%", 11.5)]
     for text, offset in labels:
         lb = slide.shapes.add_textbox(bar_x + Inches(offset) - Inches(0.15), bar_y + Inches(0.65), Inches(0.5), Inches(0.3))
@@ -1225,7 +1132,6 @@ def add_visualization_slide_probability(prs):
         p.font.color.rgb = RGBColor(0x64, 0x70, 0x8B)
         p.alignment = PP_ALIGN.CENTER
     
-    # Category labels below bar
     cats = [
         ("LOW", 1.725, 0x10, 0xB9, 0x81, "Transaksi wajar\nTidak perlu tindakan"),
         ("MODERATE", 5.75, 0xF5, 0x9E, 0x0B, "Pantau\nMungkin mencurigakan"),
@@ -1252,7 +1158,6 @@ def add_visualization_slide_probability(prs):
         p.font.color.rgb = RGBColor(0x64, 0x70, 0x8B)
         p.alignment = PP_ALIGN.CENTER
     
-    # Examples
     examples_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.5), Inches(3.6), Inches(12.333), Inches(3.2))
     examples_box.fill.solid()
     examples_box.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -1284,7 +1189,6 @@ def add_visualization_slide_probability(prs):
         p.font.color.rgb = RGBColor(0x33, 0x33, 0x33)
         p.space_after = Pt(8)
         
-        # Add probability on next line indented
         p = tf.add_paragraph()
         p.text = f"     → Probabilitas: {prob}"
         p.font.size = Pt(11)
@@ -1292,7 +1196,6 @@ def add_visualization_slide_probability(prs):
         p.font.color.rgb = RGBColor(0x64, 0x70, 0x8B)
         p.space_after = Pt(10)
     
-    # Bottom note
     note = slide.shapes.add_textbox(Inches(0.7), Inches(6.7), Inches(12), Inches(0.5))
     tf = note.text_frame
     p = tf.paragraphs[0]
@@ -1305,22 +1208,12 @@ def add_visualization_slide_probability(prs):
     return slide
 
 
-# ==========================================
-# SLIDE 16: Visualization - Data to Graph
-# ==========================================
 add_visualization_slide_data_to_graph(prs)
 
-# ==========================================
-# SLIDE 17: Visualization - GAT Attention
-# ==========================================
 add_visualization_slide_attention(prs)
 
-# ==========================================
-# SLIDE 18: Visualization - Probability to Category
-# ==========================================
 add_visualization_slide_probability(prs)
 
-# Save
 output_path = r"D:\Python\money-laundering-detection\AML_Guard_Project_Overview_v4.pptx"
 prs.save(output_path)
 print(f"PowerPoint saved to: {output_path}")
